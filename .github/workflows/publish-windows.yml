@@ -1,0 +1,35 @@
+name: Publish SoundAmp v0.1.0-beta.1 for Windows x64
+on:
+  push:
+    branches: ['release/windows-v0.1.0-beta.1']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'vandal-ns/soundamp' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the tested EXE and publish it on the source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: vandal-ns/soundamp
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/vnd.github.raw+json' 'repos/vandal-ns/soundamp/git/blobs/407ea583c79a38384dcd3201beaa5736a51eee7d7f4864b825ac52dc05cd4b98' > SoundAmp.API.exe
+          echo 'fb6dcb544d44c8cfbf52eb9963f9de3a6a4e917c4668648385e6cf37caa7bec5  SoundAmp.API.exe' | sha256sum --check
+          cat > notes.md <<'END'
+          Первая тестовая сборка SoundAmp для Windows x64.
+
+          Скачайте **SoundAmp.API.exe** из раздела Assets и запустите файл. Для входа в Звук нужны Microsoft Edge WebView2 Runtime и .NET Framework 4.8.
+
+          * Компактный плеер, плейлисты, «Мой поток» и эквалайзер.
+          * В окне «Слова» щёлкните по слову с временной меткой, чтобы перейти к этому моменту песни.
+          * В «Моём потоке» доступность эквалайзера зависит от настроек доступа к звуку в браузере.
+
+          SHA-256 `fb6dcb544d44c8cfbf52eb9963f9de3a6a4e917c4668648385e6cf37caa7bec5`
+          END
+          gh release create 'v0.1.0-beta.1' SoundAmp.API.exe --target 'ca0209a069ae3d2ba927dcbe4b0046ff928bcc38f4f32de0380eb5d95b3a5283' --title 'SoundAmp v0.1.0-beta.1 · Windows x64' --prerelease --notes-file notes.md
+          gh release download 'v0.1.0-beta.1' --pattern 'SoundAmp.API.exe' --dir check
+          cmp SoundAmp.API.exe check/SoundAmp.API.exe
