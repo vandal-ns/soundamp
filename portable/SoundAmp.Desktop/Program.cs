@@ -12,6 +12,11 @@ public partial class App : Application
     {
         if (args is ["--audio-check"]) { Output.SelfTest(); return 0; }
         if (args is ["--output-check"]) { Output.SelfTest(true); return 0; }
+        using var watchdog = args is ["--ui-check"] ? new System.Threading.Timer(_ =>
+        {
+            Console.Error.WriteLine("Timed out waiting for the UI test to finish and exit");
+            Environment.Exit(1);
+        }, null, 90000, Timeout.Infinite) : null;
         return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
             .StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
     }

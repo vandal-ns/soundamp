@@ -83,7 +83,8 @@ internal sealed partial class PlayerWindow : Deck
             panel.Dismissed += Refresh;
             panel.Closing += (_, e) =>
             {
-                if (closing) return;
+                // Avalonia asks owned panels first when the player exits.
+                if (closing || e.CloseReason != WindowCloseReason.WindowClosing) return;
                 e.Cancel = true;
                 panel.Dismiss();
             };
@@ -123,7 +124,10 @@ internal sealed partial class PlayerWindow : Deck
                     player.Clear();
                     if (list.ItemCount != 0) throw new Exception("Stale queue after clear");
                     player.Add(new[] { new Track("Restore.wav") }, false, false);
+                    if (list.ItemCount != 1) throw new Exception("Queue not restored");
                     Close();
+                    if (!closing) throw new Exception("Panel cancelled player exit");
+                    Console.WriteLine("OK queue restored and main window closed with panels open");
                 },TimeSpan.FromMilliseconds(750));
                 return;
             }
