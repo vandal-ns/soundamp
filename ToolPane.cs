@@ -24,6 +24,7 @@ partial class Player {
             player=owner;right=toRight;close=dismiss;
             content=body is QueueList?new ListSurface((QueueList)body,D(15)):body;
             Text=caption=label;
+            Icon=owner.Icon;
             ShowInTaskbar=false;
             StartPosition=FormStartPosition.Manual;
             KeyPreview=true;
@@ -57,7 +58,7 @@ partial class Player {
             play=ButtonAt("ОТКРЫТЬ","Открыть выбранную строку",open);
             wave=ButtonAt("▶ "+player.FlowName,"Запустить «"+player.FlowName+"»",player.StartWave);
             wave.ForeColor=player.lime;
-            wave.Visible=player.recommendations!=null;
+            wave.Visible=player.recommendations!=null || player.pages!=null;
             action=ButtonAt("↻","Обновить плейлисты",refresh);
             Arrange();
         }

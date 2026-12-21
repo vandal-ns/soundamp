@@ -6,6 +6,25 @@ using System.Linq;
 using Microsoft.Web.WebView2.Core;
 
 partial class Player {
+    void TestTray(){
+        var windows=OwnedForms.Where(w=>w.Visible).ToDictionary(w=>w,w=>w.Bounds);
+        var before=Bounds;
+        bool wasCompact=compact;
+        var button=bar.Controls.OfType<Button>().Single(b=>b.AccessibleName=="Свернуть в трей");
+        button.PerformClick();
+        if(!InTray || Visible || OwnedForms.Any(w=>w.Visible) || !tray.Visible || tray.Icon==null ||
+            tray.Text.Length>63 || TrayLabel(new string('a',61)+"🎵...").Length!=62)
+            throw new Exception("Minimize to tray");
+        trayMenu.Items[1].PerformClick();
+        if(InTray || !Visible || tray.Visible || Bounds!=before || compact!=wasCompact ||
+           windows.Any(w=>!w.Key.Visible || w.Key.Bounds!=w.Value) || OwnedForms.Count(w=>w.Visible)!=windows.Count)
+            throw new Exception("Tray layout restore");
+        WindowState=FormWindowState.Minimized;
+        if(!InTray || Visible)throw new Exception("Windows minimize");
+        RestoreFromTray();
+        if(WindowState!=FormWindowState.Normal || Bounds!=before || windows.Any(w=>!w.Key.Visible || w.Key.Bounds!=w.Value))
+            throw new Exception("Windows minimize restore");
+    }
     static int switchStep;
     void TestProviderSwitch(){
         var ids=ProviderBuild.Ids;
@@ -52,6 +71,8 @@ partial class Player {
             ToggleEqualizer();
             eqPane.Bounds=new Rectangle(first.Left,q.Bottom,D(437),D(184));
             activePlaylist=listId="5";listTitle="Плейлист 5";
+            TestTray();
+            MinimizeToTray();
             File.AppendAllText(testLog,Environment.NewLine+"Layout fixture configured");
         }else{
             if(restored==null || restored.providerId!=provider.Id || !compact || Bounds!=first || !listing || !catalogMode || showWords ||
@@ -686,6 +707,7 @@ partial class Player {
         audio.levels=new[]{-4,4,3,1,-1,-2,0,2,3,4,3};
         audio.enabled=true;ChangeEq();
         if(!eqPane.Visible || !eqPane.TopMost || eqPane.Owner!=this)throw new Exception("EQ ownership");
+        TestTray();
         eqPane.Bounds=new Rectangle(Left,Bottom,Width,D(192));
         queuePane.Top=eqPane.Bottom;
         await System.Threading.Tasks.Task.Delay(160);

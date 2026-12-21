@@ -90,7 +90,7 @@ partial class Player {
             double zoom=Math.Max(.4,Math.Min(1.0,web.Width/(1100.0*scale)));
             if(Math.Abs(web.ZoomFactor-zoom)>.005)web.ZoomFactor=zoom;
         }
-        browser.Visible=!compact || listing || startingWave || awaitingContent || pagePlayPending;
+        browser.Visible=!compact || listing || startingWave || awaitingContent || pagePlayPending || (pages!=null && (catalogMode || showWords));
         library.Text=compact?(provider.Id=="yandex"?"Я.МУЗЫКА":provider.Name.ToUpperInvariant())+" ↗":"МИНИ";
         pl.ForeColor=listing?lime:Color.White;
         listsButton.ForeColor=catalogMode?lime:Color.White;

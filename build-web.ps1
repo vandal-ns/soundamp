@@ -24,16 +24,17 @@ foreach($lib in 'System.Runtime.InteropServices.WindowsRuntime','System.Threadin
  $dll=(Get-ChildItem "$env:windir\Microsoft.NET\assembly\GAC_MSIL\$lib\*\$lib.dll" | Select-Object -First 1).FullName
  $refs+="/r:$dll"
 }
-$features=@('LocalAudio.cs','AudioPlayback.cs','WindowStateStore.cs','PlaybackQueue.cs','Equalizer.cs',
-            'Providers\MusicProvider.cs','Providers\ProviderBuild.cs','ProviderSelection.cs')
+$features=@('/win32icon:SoundAmp.ico','Tray.cs','LocalAudio.cs','AudioPlayback.cs','WindowStateStore.cs','PlaybackQueue.cs','Equalizer.cs',
+            'Providers\MusicProvider.cs','Providers\ProviderBuild.cs','ProviderSelection.cs','/resource:Providers\browser-eq.js,browser-eq.js')
 if($Provider -in 'All','Yandex'){
     $defines+=',PROVIDER_YANDEX'
     $features+='Providers\Yandex\YandexAdapter.cs','Providers\Yandex\YandexTest.cs','/resource:Providers\Yandex\player.js,yandex.js'
+    $features+='Providers\Yandex\YandexLibrary.cs','/resource:Providers\Yandex\catalog.js,yandex-catalog.js'
 }
 if($Provider -in 'All','Zvuk'){
     $defines+=',PROVIDER_ZVUK'
     $features+='Providers\Zvuk\ZvukAdapter.cs','Providers\Zvuk\ZvukPlayback.cs'
-    foreach($scriptName in 'controls.js','queue.js','bridge.js','consent.js','catalog.js','wave.js','audio.js','browser-eq.js'){
+    foreach($scriptName in 'controls.js','queue.js','bridge.js','consent.js','catalog.js','wave.js','audio.js'){
         $features+="/resource:Providers\Zvuk\$scriptName,$scriptName"
     }
 }

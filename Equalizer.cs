@@ -36,18 +36,18 @@ partial class Player {
     }
     string browserEqStatus="";
     void SendBrowserEq(){
-        if(!browserFlow || !ready || IsDisposed || transport==null)return;
+        if(!browserFlow || !ready || IsDisposed || browserEq==null)return;
         if(!audio.enabled)browserEqStatus="";
         try{
-            transport.Equalizer(audio.enabled?audio.levels:null);
+            browserEq.Equalizer(audio.enabled?audio.levels:null);
         }catch(InvalidOperationException){browserEqStatus="bypass";}
     }
     void ShowEqStatus(){
-        if(transport==null)return;
+        if(browserEq==null)return;
         bool bypass=browserFlow && audio.enabled && browserEqStatus=="bypass";
         bool applied=audio.enabled && (!browserFlow || browserEqStatus=="on");
         eqButton.ForeColor=showEq || applied?lime:Color.White;
-        tips.SetToolTip(eqButton,bypass?FlowName+" • обработка этого трека недоступна":"Локальный эквалайзер");
+        tips.SetToolTip(eqButton,bypass?"Обработка этого трека недоступна":"Локальный эквалайзер");
         eqPane.eqPower.ForeColor=applied?lime:Color.White;
         eqPane.eqPower.Text=audio.enabled?"ВКЛ":"ВЫКЛ";
         if(bypass){eqPane.Info("ПОТОК • БЕЗ EQ",false);return;}

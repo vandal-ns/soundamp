@@ -124,7 +124,7 @@ partial class Player {
             listsPane.RestorePane(p.library,k);
             lyricsPane.RestorePane(p.lyrics,k);
             eqPane.RestorePane(p.equalizer,k);
-            showEq=transport!=null && p.equalizer!=null && p.equalizer.open;
+            showEq=browserEq!=null && p.equalizer!=null && p.equalizer.open;
             if(p.sound!=null){
                 audio.hifi=p.sound.hifi;
                 PaintQuality();

@@ -230,7 +230,7 @@ partial class Player {
             if(!String.IsNullOrEmpty(id))Hint("Плейлист пуст или недоступен");
             return false;
         }
-        if(!savedShuffle.HasValue && s.shuffle>0 && visible==null){
+        if(pages==null && !savedShuffle.HasValue && s.shuffle>0 && visible==null){
             await provider.Send(PlayerCommand.ShowQueue,0);
             for(int i=0;i<8 && current();i++){
                 await Task.Delay(150);
@@ -246,6 +246,7 @@ partial class Player {
         return true;
     }
     async void StartWave(){
+        if(pages!=null){OpenPage(PlayerPage.Wave);return;}
         if(recommendations==null || !ready || startingWave)return;
         int n=++playRequest;
         startingWave=true;

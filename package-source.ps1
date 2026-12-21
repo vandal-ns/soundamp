@@ -7,12 +7,13 @@ $files=@(
     'build.ps1','build-web.ps1','test.ps1','prepare-downloads.ps1','package-source.ps1',
     'native/Program.cs','Player.cs','Skin.cs','Extras.cs','Layout.cs','DockWindow.cs',
     'ToolPane.cs','ListSurface.cs','Karaoke.cs','WindowStateStore.cs','PlaybackQueue.cs','WebTest.cs',
-    'Equalizer.cs','ProviderSelection.cs','Providers/MusicProvider.cs','Providers/ProviderBuild.cs',
+    'Equalizer.cs','Tray.cs','SoundAmp.ico','ProviderSelection.cs','Providers/MusicProvider.cs','Providers/ProviderBuild.cs',
     'Providers/Yandex/YandexAdapter.cs','Providers/Yandex/YandexTest.cs','Providers/Yandex/player.js',
+    'Providers/Yandex/YandexLibrary.cs','Providers/Yandex/catalog.js',
     'Providers/Zvuk/ZvukAdapter.cs','Providers/Zvuk/ZvukPlayback.cs',
     'Providers/Zvuk/bridge.js','Providers/Zvuk/catalog.js','Providers/Zvuk/consent.js',
     'Providers/Zvuk/controls.js','Providers/Zvuk/queue.js','Providers/Zvuk/wave.js',
-    'Providers/Zvuk/audio.js','Providers/Zvuk/browser-eq.js',
+    'Providers/Zvuk/audio.js','Providers/browser-eq.js',
     'LocalAudio.cs','AudioPlayback.cs'
 )
 $out=Join-Path $PSScriptRoot 'dist'

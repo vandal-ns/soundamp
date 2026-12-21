@@ -160,12 +160,13 @@ sealed partial class ZvukAdapter : IMusicProvider, IQueueProvider, ILyricsProvid
         finally{pending.Remove(n);}
     }
 
-    public async Task<string> Lyrics(string trackId){
-        if(!IsValidId(trackId))return null;
+    public async Task<string> Lyrics(string trackId,Func<bool> current=null){
+        if(!IsValidId(trackId) || current!=null && !current())return null;
         var reply=await Data("lyrics",trackId);
         return reply==null?null:reply.text;
     }
-    public async Task<PlaylistPage> Playlists(int offset){
+    public async Task<PlaylistPage> Playlists(int offset,Func<bool> current=null){
+        if(current!=null && !current())return null;
         var reply=await Data("lists","",offset);
         return reply==null?null:new PlaylistPage{rows=reply.rows,next=reply.more?offset+pageSize:-1};
     }

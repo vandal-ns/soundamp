@@ -1,4 +1,4 @@
-  // Only process a source the page has already loaded with access to samples.
+  // Shared browser EQ. Process only sources already loaded with access to samples.
   // Never set crossOrigin, replace src, fetch a probe, seek, mute or call play.
   const browserEq=(()=>{
     const frequencies=[31.25,62.5,125,250,500,1000,2000,4000,8000,16000];

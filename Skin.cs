@@ -121,8 +121,10 @@ partial class Player {
         pin=Btn(310,4,48,20,"PIN",Pin);
         tips.SetToolTip(pin,"Поверх всех окон");
         TopMost=!test && File.Exists(pinFile);PaintPin();
-        Btn(361,4,23,20,"–",delegate{WindowState=FormWindowState.Minimized;});
-        Btn(387,4,24,20,"×",Close);
+        var minimize=Btn(361,4,23,20,"–",MinimizeToTray);
+        tips.SetToolTip(minimize,minimize.AccessibleName="Свернуть в трей");
+        var exit=Btn(387,4,24,20,"×",Close);
+        tips.SetToolTip(exit,exit.AccessibleName="Выйти из SoundAmp");
         Add(9,106,39,"|◀","Предыдущий",()=>Command(PlayerCommand.Previous,0));
         toggle=Add(48,106,48,"▶","Играть / пауза",()=>Command(PlayerCommand.Toggle,0));
         Add(96,106,39,"▶|","Следующий",()=>Command(PlayerCommand.Next,0));
@@ -136,13 +138,14 @@ partial class Player {
         PaintQuality();
         eqButton=Add(273,106,35,"EQ","Локальный эквалайзер",ToggleEqualizer);
         pl=Add(310,106,35,"PL","Очередь воспроизведения",delegate{
-            if(pages!=null)OpenPage(PlayerPage.Queue);else Playlist();
+            if(pages!=null && (queueProvider==null || ModifierKeys==Keys.Control))OpenPage(PlayerPage.Queue);else Playlist();
         });
         if(transport==null){
-            eqButton.Enabled=quality.Enabled=false;
+            quality.Enabled=false;
             tips.SetToolTip(quality,"Качество выбирается в сервисе");
-            tips.SetToolTip(eqButton,"Локальный EQ недоступен");
         }
+        eqButton.Enabled=browserEq!=null;
+        if(pages!=null)tips.SetToolTip(pl,"Очередь • Ctrl + клик открывает очередь на сайте");
         Add(349,106,62,"↻ HOME","Главная • "+provider.Name,delegate{if(ready)provider.Home();});
         shuffle=Add(9,135,91,"SHUFFLE","Перемешать",()=>Command(PlayerCommand.Shuffle,0));
         repeat=Add(103,135,93,"REPEAT","Повтор выключен / все / один",()=>Command(PlayerCommand.Repeat,0));
@@ -193,7 +196,7 @@ partial class Player {
         string likeLabel=s.like>0?"В коллекции • убрать лайк":s.like==0?"Поставить лайк":provider.Name+" не сообщил статус лайка";
         if(like.AccessibleName!=likeLabel){like.AccessibleName=likeLabel;tips.SetToolTip(like,likeLabel);}
         dislike.ForeColor=s.dislike>0?lime:Color.Silver;
-        if(s.open&&!listing && queueProvider!=null)Playlist();
+        if(!InTray && s.open && !listing && queueProvider!=null)Playlist();
     }
     void PaintQuality(){
         if(transport==null){quality.ForeColor=Color.Gray;return;}
@@ -275,6 +278,12 @@ partial class Player {
             queuePane.Info("ЗАГРУЗКА…",s.playing);
             fromPlaylist=false;
             if(await LoadActiveQueue(version,null,refresh))return;
+            if(pages!=null){
+                var snapshot=await queueProvider.ReadQueue();
+                if(version!=queueVersion || IsDisposed || !listing)return;
+                tracks=snapshot.rows??new Track[0];
+                StartLiveQueue(version);return;
+            }
             for(int i=0;i<32;i++){
                 if(i%4==0)await provider.Send(PlayerCommand.ShowQueue,0);
                 await Task.Delay(180);

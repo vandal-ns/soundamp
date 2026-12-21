@@ -26,15 +26,15 @@ interface IQueueProvider {
 
 interface ILyricsProvider {
     // null = request failed, empty = no lyrics. Timing stays in the document.
-    Task<string> Lyrics(string trackId);
+    Task<string> Lyrics(string trackId,Func<bool> current=null);
 }
-// Services whose collection and queue are managed in their full player.
+// Optional shortcuts to views in the full web player.
 interface IWebPlayerPages {
     Task<bool> OpenPage(PlayerPage page);
 }
 enum PlayerPage { Collection, Queue, Wave }
 interface IPlaylistProvider {
-    Task<PlaylistPage> Playlists(int offset);
+    Task<PlaylistPage> Playlists(int offset,Func<bool> current=null);
     Task<Track[]> Songs(string id,Func<bool> current);
     Task<StartResult> PlaySong(string id,string playlistId,int occurrence,bool samePlaylist,int request,Func<bool> current);
     Task<StartResult> Step(string playlistId,Track[] rows,int direction);
@@ -54,12 +54,12 @@ enum QueueChange { None, Playlist, FlowStarting, FlowPlaying, FlowFailed }
 class PlaybackState {
     public string title="",artist="",trackId="";
     public double pos=0,duration=0,volume=1;
-    public bool playing=false,open=false;
+    public bool playing=false,open=false,regionBlocked=false;
     public int shuffle=-1,repeat=-1,like=-1,dislike=-1;
     public string likeIcon=null,dislikeIcon=null,shuffleIcon=null,repeatIcon=null;
     public QueueChange change=QueueChange.None;
     public string playlistId="";
-    public long ratingStamp=0;
+    public long ratingStamp=0,lyricRevision=0;
     public double? savedVolume=null;
 }
 
@@ -73,14 +73,17 @@ sealed class QueueSnapshot {
     public Track[] rows=null;
 }
 
+// Browser DSP can be available even when decoding stays on the website.
+interface IBrowserEqualizer {
+    event Action<bool> BrowserEqChanged;
+    void Equalizer(int[] levels);
+}
 // Optional transport for a provider delegating decoding to the local player.
-interface ILocalPlaybackBridge {
+interface ILocalPlaybackBridge : IBrowserEqualizer {
     event Action<AudioCommand> AudioRequested;
     event Action<bool> BrowserPlayback;
-    event Action<bool> BrowserEqChanged;
     event Action ResetAudio;
     event Action<string> Diagnostic;
-    void Equalizer(int[] levels);
     void Clock(string key,int version,double duration,double position,bool playing,bool ended,string playlistId,Track[] rows);
     void Failed(string key,int version);
     Task<T> OpenStream<T>(AudioCommand command,bool hifi,Func<Uri,CancellationToken,Task<T>> open,CancellationToken cancel);

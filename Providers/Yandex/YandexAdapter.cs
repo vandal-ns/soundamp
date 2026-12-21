@@ -8,12 +8,12 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 // Browser-owned playback only. No stream URLs, credentials or profile data cross the bridge.
-sealed class YandexAdapter : IMusicProvider, IWebPlayerPages {
+sealed partial class YandexAdapter : IMusicProvider, IWebPlayerPages, IBrowserEqualizer, IPlaylistProvider, ILyricsProvider, IQueueProvider {
     const string home="https://music.yandex.ru/";
     readonly WebView2 web;
     readonly Func<int,int> scale;
     readonly bool test;
-    readonly JavaScriptSerializer json=new JavaScriptSerializer();
+    readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8388608};
     bool disposed;
     public string Id {get{return "yandex";}}
     public string Name {get{return "Яндекс Музыка";}}
@@ -28,14 +28,27 @@ sealed class YandexAdapter : IMusicProvider, IWebPlayerPages {
     }
     public bool IsValidId(string id){return !String.IsNullOrWhiteSpace(id) && id.Length<=512;}
     public void Home(){web.CoreWebView2.Navigate(home);}
+    static string Script(string name){
+        using(var reader=new StreamReader(typeof(YandexAdapter).Assembly.GetManifestResourceStream(name)))return reader.ReadToEnd();
+    }
+    public event Action<bool> BrowserEqChanged=delegate{};
+    public void Equalizer(int[] levels){
+        if(CanRestore)web.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {soundAmpEq=true,levels=levels}));
+    }
+    void EqMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e){
+        if(!CanRestore || e.Source!=web.CoreWebView2.Source)return;
+        var msg=e.WebMessageAsJson;
+        if(msg=="\"flow:eq-on\"" || msg=="\"flow:eq-bypass\"")BrowserEqChanged(msg=="\"flow:eq-on\"");
+    }
     public async Task InitializeAsync(double? volume){
         var core=web.CoreWebView2;
         core.NewWindowRequested+=OpenWindow;
-        using(var reader=new StreamReader(typeof(YandexAdapter).Assembly.GetManifestResourceStream("yandex.js"))){
-            var script=reader.ReadToEnd().Replace("/*TEST*/false",test?"true":"false")
-                .Replace("/*VOLUME*/null",json.Serialize(volume));
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
-        }
+        core.WebMessageReceived+=EqMessage;
+        var script=Script("yandex.js").Replace("// LIBRARY",Script("yandex-catalog.js"))
+            .Replace("// BROWSER_EQ",Script("browser-eq.js").Replace("/*TEST_METER*/",test?
+                "const meter=context.createAnalyser();tail.connect(meter);window.eqRms=()=>{const x=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(x);return Math.sqrt(x.reduce((s,v)=>s+v*v,0)/x.length);};":""))
+            .Replace("/*TEST*/false",test?"true":"false").Replace("/*VOLUME*/null",json.Serialize(volume));
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
     }
     async void OpenWindow(object sender,CoreWebView2NewWindowRequestedEventArgs e){
         // Sign-in popups share only this provider's browser profile, without player scripts.
@@ -63,9 +76,12 @@ sealed class YandexAdapter : IMusicProvider, IWebPlayerPages {
     }
     public void Dispose(){
         disposed=true;
-        if(!web.IsDisposed && web.CoreWebView2!=null)web.CoreWebView2.NewWindowRequested-=OpenWindow;
+        if(!web.IsDisposed && web.CoreWebView2!=null){
+            web.CoreWebView2.NewWindowRequested-=OpenWindow;
+            web.CoreWebView2.WebMessageReceived-=EqMessage;
+        }
     }
-    async Task<string> Call(string name,double value=0){
+    async Task<string> Call(string name,object value=null){
         if(!CanRestore)return "null";
         string raw=await web.ExecuteScriptAsync("window.soundAmpYandex?.("+json.Serialize(name)+","+json.Serialize(value)+")");
         return CanRestore?raw:"null";

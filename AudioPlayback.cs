@@ -37,14 +37,14 @@ partial class Player {
         ShowEqStatus();
     }
     void SetupPlayback(){
+        if(browserEq!=null)browserEq.BrowserEqChanged+=enabled=>{
+            browserEqStatus=enabled?"on":"bypass";
+            ShowEqStatus();
+        };
         if(transport==null)return;
         transport.ResetAudio+=ReleaseLocalAudio;
         transport.AudioRequested+=TransportChanged;
         transport.BrowserPlayback+=SetBrowserFlow;
-        transport.BrowserEqChanged+=enabled=>{
-            browserEqStatus=enabled?"on":"bypass";
-            ShowEqStatus();
-        };
         transport.Diagnostic+=FlowLog;
         audioClock.Tick+=delegate{PublishClock();};
     }

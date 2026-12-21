@@ -23,12 +23,13 @@ partial class Player : DockWindow {
     readonly IMusicProvider provider;
     readonly IQueueProvider queueProvider;
     readonly ILocalPlaybackBridge transport;
+    readonly IBrowserEqualizer browserEq;
     readonly IPlaylistProvider playlists;
     readonly ILyricsProvider lyrics;
     readonly IRecommendationProvider recommendations;
     readonly IRatingsProvider ratings;
     readonly IWebPlayerPages pages;
-    string FlowName {get{return recommendations==null?"Поток":recommendations.FlowName;}}
+    string FlowName {get{return recommendations!=null?recommendations.FlowName:pages!=null?"Моя волна":"Поток";}}
     Panel bar=new Surface();
     Timer timer=new Timer { Interval=500 };
     JavaScriptSerializer json=new JavaScriptSerializer();
@@ -51,6 +52,8 @@ partial class Player : DockWindow {
         pages=provider as IWebPlayerPages;
         queueProvider=provider as IQueueProvider;
         transport=provider as ILocalPlaybackBridge;
+        browserEq=provider as IBrowserEqualizer;
+        browserFlow=browserEq!=null && transport==null;
         playlists=provider as IPlaylistProvider;
         lyrics=provider as ILyricsProvider;
         recommendations=provider as IRecommendationProvider;
@@ -71,6 +74,7 @@ partial class Player : DockWindow {
         bar.MouseDown+=MouseBar;
         bar.MouseMove+=(o,e)=>{if(e.Button==MouseButtons.Left && dragging.HasValue) Slide(e.X);};
         bar.MouseUp+=(o,e)=>dragging=null;
+        SetupTray();
         Setup();
         SetupOffline();
         if((!test && !check) || ReadLayoutTest)ReadLayout();
@@ -132,8 +136,8 @@ partial class Player : DockWindow {
             g.DrawString(s.playing?"PLAY":"IDLE",small,green,19,66);
             g.DrawString(Clock(s.duration),small,Brushes.DarkSeaGreen,65,66);
             bool hint=DateTime.Now<until || String.IsNullOrEmpty(s.title);
-            g.DrawString(hint?note:s.title,f,green,new RectangleF(125,40,278+extra,21),fmt);
-            g.DrawString(hint?provider.Label:s.artist,small,Brushes.DarkSeaGreen,new RectangleF(126,62,275+extra,19),fmt);
+            g.DrawString(s.regionBlocked?"Яндекс • регион недоступен":hint?note:s.title,f,green,new RectangleF(125,40,278+extra,21),fmt);
+            g.DrawString(s.regionBlocked?"Проверьте VPN и Плюс • затем HOME":hint?provider.Label:s.artist,small,Brushes.DarkSeaGreen,new RectangleF(126,62,275+extra,19),fmt);
             g.FillRectangle(Brushes.Black,10,93,400+extra,5);
             int pos=s.duration>0?(int)((400+extra)*Math.Min(1,s.pos/s.duration)):0;
             g.FillRectangle(green,10,93,pos,5);
@@ -169,6 +173,9 @@ partial class Player : DockWindow {
             ready=true;
             if(sourceButton!=null)sourceButton.Enabled=true;
             core.NavigationCompleted+=delegate(object o,CoreWebView2NavigationCompletedEventArgs a){
+                if(browserFlow && transport==null && a.IsSuccess && provider.CanRestore){
+                    browserEqStatus="";SendBrowserEq();ShowEqStatus();
+                }
                 if(a.IsSuccess && audio.volume.HasValue)Command(PlayerCommand.RestoreVolume,audio.volume.Value);
                 if(a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)
                     ConnectionStatus(a.IsSuccess?null:a.WebErrorStatus.ToString());
@@ -249,6 +256,7 @@ partial class Player : DockWindow {
             if(savedShuffle.HasValue)next.shuffle=savedShuffle.Value?1:0;
             bool ratingsChanged=s.ratingStamp!=next.ratingStamp;
             s=next;
+            UpdateTray();
             if(ratingsChanged)RefreshRowRatings();
             UpdateLiveQueue();
             SyncLyrics();

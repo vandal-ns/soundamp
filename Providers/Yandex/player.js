@@ -7,6 +7,9 @@
   // falling back to labelled controls inside the player, never to a search result.
   const session=navigator.mediaSession, actions=new Map();
   let timeline=null, active=null, requested=/*VOLUME*/null, restored=null;
+  const siteAudio=true, watched=new WeakSet();
+  function flowLog(stage){window.chrome.webview.postMessage('flow:'+stage);}
+  // BROWSER_EQ
   if (session) {
     const register=session.setActionHandler.bind(session);
     session.setActionHandler=(name,handler)=>{
@@ -73,12 +76,22 @@
       if (el!==restored && requested!=null)setVolume(el,requested);
     }
   }
-  document.addEventListener('playing',event=>observe(event.target),true);
+  function onPlaying(event){
+    observe(event.target);
+    if(event.target===active)browserEq.attach(active);
+  }
+  document.addEventListener('playing',onPlaying,true);
   // Audio elements created with new Audio() may never be attached to the DOM.
   const play=HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play=function(...args){
     const result=play.apply(this,args);
-    if(this.tagName==='AUDIO')observe(this);
+    if(this.tagName==='AUDIO'){
+      observe(this);
+      if(!watched.has(this)){
+        watched.add(this);
+        this.addEventListener('playing',e=>{if(!this.isConnected)onPlaying(e);});
+      }
+    }
     return result;
   };
   function media(){
@@ -95,7 +108,8 @@
     const timed=el && Number.isFinite(el.duration) && el.duration>0;
     const duration=timed?el.duration:timeline?.duration||0;
     const pos=timed?el.currentTime:timeline?timeline.position+(playing?(performance.now()-timeline.at)*timeline.rate/1000:0):0;
-    const trackId=link?.getAttribute('href')?.match(/\/track\/([^/?#]+)/)?.[1]||[artist,title].filter(Boolean).join(' — ');
+    const trackId=link?.getAttribute('href')?.match(/\/track\/([^/?#]+)/)?.[1]||r?.querySelector('[data-track-id]')?.dataset.trackId||
+      selectedId(title,artist)||[artist,title].filter(Boolean).join(' — ');
     return {title,artist,trackId,playing,pos:Math.max(0,Math.min(duration,pos)),duration,
       volume:el?(el.muted?0:el.volume):requested??1,like:mode(b.Like),dislike:mode(b.Dislike),
       shuffle:mode(b.Shuffle),repeat:mode(b.Repeat)};
@@ -105,6 +119,7 @@
     if(!handler)return false;
     try{Promise.resolve(handler({action,...extra})).catch(()=>{});return true;}catch{return false;}
   }
+  // LIBRARY
   window.soundAmpYandex=(cmd,value)=>{
     const el=media();
     if (cmd==='RestoreVolume'||cmd==='Volume') {
@@ -114,7 +129,13 @@
     }
     const r=root(),b=controls(r);
     const state=status(r,b,el);
-    if (cmd==='state')return state;
+    if (cmd==='state'){
+      state.regionBlocked=!r && /(?:not available|unavailable) in your (region|country)|недоступна? в ваш(ем регионе|ей стране)/i
+        .test((document.querySelector('h1,[role=heading]')?.textContent||document.body?.textContent||'').slice(0,512).replace(/\s+/g,' '));
+      state.lyricRevision=documents.get(state.trackId)?.revision||0;
+      return state;
+    }
+    if (cmd==='library')return libraryAction(value,state,r);
     if (cmd==='Collection') {
       const link=[...document.querySelectorAll('a[href]')].find(a=>
         a.origin==='https://music.yandex.ru' && /^\/collection(?:\/|$)/.test(a.pathname) && visible(a));
