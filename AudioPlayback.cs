@@ -1,18 +1,9 @@
 using System;
 using System.IO;
-using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text.RegularExpressions;
-using Microsoft.Web.WebView2.Core;
 
 partial class Player {
-    sealed class AudioCommand {
-        public string soundAmpAudio="",key="",id="",url="";
-        public int version=0;
-        public bool checkId=false;
-        public double position=0,volume=1;
-    }
     readonly System.Windows.Forms.Timer audioClock=new System.Windows.Forms.Timer{Interval=150};
     readonly SemaphoreSlim decoder=new SemaphoreSlim(1,1);
     CancellationTokenSource opening;
@@ -45,24 +36,16 @@ partial class Player {
         PaintQuality();
         ShowEqStatus();
     }
-    void SetupPlayback(CoreWebView2 core,CoreWebView2Environment env){
-        // Only suppress browser media when the native graph owns playback.
-        core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.Media);
-        foreach(string extension in new[]{"mp3","aac","flac","m4a","opus","ogg","wav"})
-            core.AddWebResourceRequestedFilter("*."+extension+"*",CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested+=(sender,e)=>{
-            if(browserFlow)return;
-            Uri url;
-            if(!Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out url))return;
-            bool media=e.ResourceContext==CoreWebView2WebResourceContext.Media;
-            if(!media && !Regex.IsMatch(url.AbsolutePath,@"\.(mp3|aac|flac|m4a|opus|ogg|wav)$",RegexOptions.IgnoreCase))return;
-            if(media && e.Request.Headers.Contains("Sec-Fetch-Dest") &&
-                e.Request.Headers.GetHeader("Sec-Fetch-Dest")=="video")return;
-            e.Response=env.CreateWebResourceResponse(new MemoryStream(),204,"No Content","Cache-Control: no-store");
+    void SetupPlayback(){
+        if(transport==null)return;
+        transport.ResetAudio+=ReleaseLocalAudio;
+        transport.AudioRequested+=TransportChanged;
+        transport.BrowserPlayback+=SetBrowserFlow;
+        transport.BrowserEqChanged+=enabled=>{
+            browserEqStatus=enabled?"on":"bypass";
+            ShowEqStatus();
         };
-        core.WebMessageReceived+=TransportChanged;
-        core.NavigationStarting+=delegate{ReleaseLocalAudio();SetBrowserFlow(false);};
-        core.ProcessFailed+=(o,e)=>{if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited)ReleaseLocalAudio();};
+        transport.Diagnostic+=FlowLog;
         audioClock.Tick+=delegate{PublishClock();};
     }
 
@@ -86,13 +69,8 @@ partial class Player {
         int version=audioVersion;
         ReleaseLocalAudio();
         if(!ready || IsDisposed)return;
-        SendClock(new {soundAmpClock=true,key=key,version=version,error=true});
+        try{transport.Failed(key,version);}catch(InvalidOperationException){}
         Hint("Не удалось воспроизвести трек");
-    }
-    void SendClock(object frame){
-        if(!ready || IsDisposed || web.IsDisposed)return;
-        try{web.CoreWebView2.PostWebMessageAsJson(json.Serialize(frame));}
-        catch(InvalidOperationException){ReleaseLocalAudio();}
     }
     void PublishClock(){
         if(localAudio==null)return;
@@ -112,9 +90,8 @@ partial class Player {
                 audioClock.Stop();
                 position=duration;
             }
-            SendClock(new {soundAmpClock=true,key=audioKey,version=audioVersion,
-                duration=duration,position=position,playing=wantPlayback,ended=ended,
-                saved=rows==null?null:SavedOrder(rows,1,true)});
+            try{transport.Clock(audioKey,audioVersion,duration,position,wantPlayback,ended,activePlaylist,rows);}
+            catch(InvalidOperationException){ReleaseLocalAudio();}
         }catch(Exception){FailLocalAudio();}
     }
     void ApplyOutput(){
@@ -123,33 +100,9 @@ partial class Player {
         localAudio.Volume(test?0:outputVolume);
         localAudio.SetLevels(audio.enabled?audio.levels:flat);
     }
-    void TransportChanged(object sender,CoreWebView2WebMessageReceivedEventArgs e){
-        if(!ready || check || IsDisposed || !(test?e.Source=="about:blank":
-            e.Source.StartsWith("https://zvuk.com/",StringComparison.Ordinal)))return;
-        AudioCommand m;
-        try{
-            string msg=e.WebMessageAsJson;
-            if(browserFlow && (msg=="\"flow:eq-on\"" || msg=="\"flow:eq-bypass\"")){
-                browserEqStatus=msg=="\"flow:eq-on\""?"on":"bypass";
-                FlowLog(msg.Trim('"'));
-                ShowEqStatus();
-                return;
-            }
-            if(msg=="\"flow:browser\"" || msg=="\"flow:local\""){
-                SetBrowserFlow(msg=="\"flow:browser\"");
-                FlowLog(msg.Trim('"'));return;
-            }
-            if(msg.Length<64 && Regex.IsMatch(msg,"^\"flow:(start|restart|web-error|step-error|media-playing|media-ended|media-error)\"$")){
-                FlowLog(msg.Trim('"'));return;
-            }
-            if(browserFlow)return;
-            if(msg.Length>16384 || !msg.StartsWith("{\"soundAmpAudio\":",StringComparison.Ordinal))return;
-            m=json.Deserialize<AudioCommand>(msg);
-            if(m==null || String.IsNullOrEmpty(m.key) || m.key.Length>96 || m.version<=0 ||
-                !(m.volume>=0 && m.volume<=1 && m.position>=0 && m.position<864000))return;
-        }catch(Exception){return;}
-        string action=m.soundAmpAudio;
-        if(action=="play")FlowLog("play id="+NumericId(m.id)+" supplied="+(StreamAddress(m.url)!=null));
+    void TransportChanged(AudioCommand m){
+        if(!ready || check || IsDisposed || browserFlow)return;
+        string action=m.action;
         if(m.key!=audioKey){
             if(action!="play")return;
             ReleaseLocalAudio();
@@ -183,14 +136,6 @@ partial class Player {
             PublishClock();
         }catch(Exception){FailLocalAudio();}
     }
-    static Uri StreamAddress(string address){
-        Uri uri;
-        IPAddress ip;
-        if(!Uri.TryCreate(address,UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.UserInfo.Length!=0 ||
-            uri.IsLoopback || !uri.IsDefaultPort || !uri.Host.Contains(".") ||
-            IPAddress.TryParse(uri.Host,out ip))return null;
-        return uri;
-    }
     void ChangeStreamQuality(){
         if(currentSource==null || IsDisposed)return;
         // Keep the same web transport, playback position and pause state.
@@ -222,46 +167,6 @@ partial class Player {
             decoder.Release();
         }
     }
-    async Task<LocalAudio> SelectStream(AudioCommand m,CancellationToken cancel){
-        var supplied=StreamAddress(m.url);
-        string id=m.id;
-        if(m.checkId){
-            await Task.Delay(220,cancel);
-            id=json.Deserialize<string>(await Call("playingId"));
-            cancel.ThrowIfCancellationRequested();
-            if(id==m.id && supplied!=null)id="";
-            else m.checkId=false;
-        }
-        // A site URL without a track ID is still playable. Never guess an ID
-        // from the previous row or send the URL to the browser decoder.
-        for(int i=0;supplied==null && i<12 && !NumericId(id);i++){
-            await Task.Delay(100,cancel);
-            id=json.Deserialize<string>(await Call("playingId"));
-        }
-        cancel.ThrowIfCancellationRequested();
-        var tried=new System.Collections.Generic.HashSet<string>();
-        if(NumericId(id)){
-            m.id=id;
-            // Each response contains only an address. Never open two audio
-            // sources at once, even if a decoder rejects the first format.
-            var lookupLimit=Task.Delay(supplied!=null?4000:10000,cancel);
-            for(int level=audio.hifi?2:0;level>=0;level--){
-                if(lookupLimit.IsCompleted)break;
-                var lookup=Data("stream",id,level);
-                if(await Task.WhenAny(lookup,lookupLimit)!=lookup){if(!cancel.IsCancellationRequested)FlowLog("lookup timeout");break;}
-                cancel.ThrowIfCancellationRequested();
-                var reply=await lookup;
-                var url=StreamAddress(reply==null?null:reply.text);
-                FlowLog("lookup level="+level+" usable="+(url!=null));
-                if(url==null || !tried.Add(url.AbsoluteUri))continue;
-                try{return await OpenDecoder(url,cancel);}
-                catch(Exception ex){cancel.ThrowIfCancellationRequested();FlowLog("decoder error "+ex.HResult.ToString("X8"));}
-            }
-        }
-        cancel.ThrowIfCancellationRequested();
-        if(supplied!=null && tried.Add(supplied.AbsoluteUri))return await OpenDecoder(supplied,cancel);
-        throw new InvalidOperationException("No playable stream");
-    }
     async void OpenLocalAudio(AudioCommand m){
         var request=new CancellationTokenSource();
         opening=request;
@@ -269,7 +174,7 @@ partial class Player {
         var cancel=request.Token;
         LocalAudio candidate=null;
         try{
-            candidate=await SelectStream(m,cancel);
+            candidate=await transport.OpenStream<LocalAudio>(m,audio.hifi,OpenDecoder,cancel);
             cancel.ThrowIfCancellationRequested();
             if(requestedPosition>0)candidate.Seek(requestedPosition);
             localAudio=candidate;candidate=null;

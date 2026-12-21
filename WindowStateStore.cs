@@ -14,6 +14,7 @@ partial class Player {
         public int fullW,fullH,miniW,miniH;
         public PaneLayout queue,library,lyrics,equalizer;
         public AudioSettings sound;
+        public string providerId=ProviderBuild.LegacyProviderId;
         public string source="",playlist="",title="";
     }
     sealed class Box {
@@ -97,7 +98,8 @@ partial class Player {
         var settings=new WindowLayout{dpi=scale,mini=compact,player=Box.Capture(r),
             fullW=full.Width,fullH=full.Height,miniW=mini.Width,miniH=mini.Height,
             queue=queuePane.CapturePane(listing),library=listsPane.CapturePane(catalogMode),
-            lyrics=lyricsPane.CapturePane(showWords),equalizer=eqPane.CapturePane(showEq),sound=audio,source=activePlaylist,
+            lyrics=lyricsPane.CapturePane(showWords),equalizer=eqPane.CapturePane(showEq),sound=audio,
+            providerId=provider.Id,source=activePlaylist,
             playlist=catalogMode?listId:"",title=catalogMode?listTitle:""};
         string tmp=LayoutFile+"."+System.Diagnostics.Process.GetCurrentProcess().Id+".tmp";
         Directory.CreateDirectory(folder);
@@ -137,10 +139,12 @@ partial class Player {
             }
             ShowEqStatus();
             listing=p.queue!=null && p.queue.open;
-            catalogMode=p.library!=null && p.library.open;
-            showWords=p.lyrics!=null && p.lyrics.open;
-            if(NumericId(p.source))activePlaylist=p.source;
-            if(catalogMode && NumericId(p.playlist)){listId=p.playlist;listTitle=p.title??"ПЛЕЙЛИСТ";}
+            catalogMode=playlists!=null && p.library!=null && p.library.open;
+            showWords=lyrics!=null && p.lyrics!=null && p.lyrics.open;
+            if(p.providerId==provider.Id){
+                if(playlists!=null && provider.IsValidId(p.source))activePlaylist=p.source;
+                if(catalogMode && provider.IsValidId(p.playlist)){listId=p.playlist;listTitle=p.title??"ПЛЕЙЛИСТ";}
+            }
             restored=p;
             awaitingContent=true;
             LayoutPlayer();
@@ -150,7 +154,7 @@ partial class Player {
         if(restored==null)return;
         if(listing){queuePane.Reveal();playlist.Items.Add("Загрузка очереди…");}
         if(catalogMode){listsPane.Reveal();catalogList.Items.Add("Загрузка плейлистов…");}
-        if(showWords){lyricsPane.Reveal();words.SetText("","Выберите песню в Звуке");}
+        if(showWords){lyricsPane.Reveal();words.SetText("","Выберите песню");}
         if(showEq)eqPane.Reveal();
         Activate();
     }

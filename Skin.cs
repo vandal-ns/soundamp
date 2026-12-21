@@ -10,7 +10,6 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 partial class Player {
-    class Track { public string name="",time="",key="",title="",id=""; public bool provisional; }
     Track[] tracks=new Track[0];
     class QueueList:ListBox {
         internal Action scrollChanged;
@@ -123,21 +122,22 @@ partial class Player {
         TopMost=!test && File.Exists(pinFile);PaintPin();
         Btn(361,4,23,20,"–",delegate{WindowState=FormWindowState.Minimized;});
         Btn(387,4,24,20,"×",Close);
-        Add(9,106,39,"|◀","Предыдущий",()=>Command("previoustrack",0));
-        toggle=Add(48,106,48,"▶","Играть / пауза",()=>Command("toggle",0));
-        Add(96,106,39,"▶|","Следующий",()=>Command("nexttrack",0));
-        like=Add(140,106,36,"♡","Нравится",()=>Command("like",0));
+        Add(9,106,39,"|◀","Предыдущий",()=>Command(PlayerCommand.Previous,0));
+        toggle=Add(48,106,48,"▶","Играть / пауза",()=>Command(PlayerCommand.Toggle,0));
+        Add(96,106,39,"▶|","Следующий",()=>Command(PlayerCommand.Next,0));
+        like=Add(140,106,36,"♡","Нравится",()=>Command(PlayerCommand.Like,0));
         like.Font=new Font("Segoe UI Symbol",12);
-        dislike=Add(178,106,36,"−","Не нравится",()=>Command("dislike",0));
+        dislike=Add(178,106,36,"−","Не нравится",()=>Command(PlayerCommand.Dislike,0));
+        like.Enabled=dislike.Enabled=ratings!=null;
         dislike.Text="👎︎";
         dislike.Font=new Font("Segoe UI Symbol",10);
         quality=Add(218,106,51,"Hi-Fi","Лучшее доступное качество",Quality);
         PaintQuality();
         eqButton=Add(273,106,35,"EQ","Локальный эквалайзер",ToggleEqualizer);
         pl=Add(310,106,35,"PL","Очередь воспроизведения",Playlist);
-        Add(349,106,62,"↻ HOME","Главная Звука",delegate{if(ready)web.CoreWebView2.Navigate("https://zvuk.com/");});
-        shuffle=Add(9,135,91,"SHUFFLE","Перемешать",()=>Command("shuffle",0));
-        repeat=Add(103,135,93,"REPEAT","Повтор выключен / все / один",()=>Command("repeat",0));
+        Add(349,106,62,"↻ HOME","Главная • "+provider.Name,delegate{if(ready)provider.Home();});
+        shuffle=Add(9,135,91,"SHUFFLE","Перемешать",()=>Command(PlayerCommand.Shuffle,0));
+        repeat=Add(103,135,93,"REPEAT","Повтор выключен / все / один",()=>Command(PlayerCommand.Repeat,0));
         library=Add(299,135,112,"МИНИ","Сменить размер окна",Switch);
         SetupExtras();
         LayoutPlayer();
@@ -163,9 +163,9 @@ partial class Player {
         if(!compact)MinimumSize=new Size(D(420),D(320));
         RestoreDocked(cluster);
         LayoutPlayer();
-        if(!compact && listing)Command("hideQueue",0);
+        if(!compact && listing)Command(PlayerCommand.HideQueue,0);
         if(compact && listing && liveVersion==queueVersion && !fromPlaylist){
-            Command("queue",0);
+            Command(PlayerCommand.ShowQueue,0);
             nextLiveRead=DateTime.UtcNow.AddMilliseconds(700);
         }
     }
@@ -182,18 +182,15 @@ partial class Player {
         repeat.Text=s.repeat==2?"REPEAT 1":"REPEAT";
         like.Text=s.like>0?"♥":s.like==0?"♡":"?";
         like.ForeColor=s.like>0?Color.FromArgb(255,104,144):Color.Gainsboro;
-        string likeLabel=s.like>0?"В коллекции • убрать лайк":s.like==0?"Поставить лайк":"Звук не сообщил статус лайка";
+        string likeLabel=s.like>0?"В коллекции • убрать лайк":s.like==0?"Поставить лайк":provider.Name+" не сообщил статус лайка";
         if(like.AccessibleName!=likeLabel){like.AccessibleName=likeLabel;tips.SetToolTip(like,likeLabel);}
         dislike.ForeColor=s.dislike>0?lime:Color.Silver;
         if(s.open&&!listing)Playlist();
     }
-    async Task<string> Call(string cmd){
-        return await web.ExecuteScriptAsync("window.soundAmp && soundAmp('"+cmd+"')");
-    }
     void PaintQuality(){
         quality.ForeColor=browserFlow?Color.Silver:audio.hifi?lime:Color.White;
         if(browserFlow){
-            quality.AccessibleName="Мой поток • качество выбирает Звук";
+            quality.AccessibleName=FlowName+" • качество выбирает "+provider.Name;
             tips.SetToolTip(quality,quality.AccessibleName);
             return;
         }
@@ -204,7 +201,7 @@ partial class Player {
         tips.SetToolTip(quality,status==""?quality.AccessibleName:status+Environment.NewLine+quality.AccessibleName);
     }
     void Quality(){
-        if(browserFlow){Hint("Качество потока выбирает Звук");return;}
+        if(browserFlow){Hint("Качество потока выбирает "+provider.Name);return;}
         audio.hifi=!audio.hifi;
         PaintQuality();
         ChangeStreamQuality();
@@ -213,7 +210,7 @@ partial class Player {
         queueVersion++;
         listing=false;
         queuePane.HidePane();
-        Command("hideQueue",0);
+        Command(PlayerCommand.HideQueue,0);
         LayoutPlayer();
     }
     async void RefreshOrder(){
@@ -221,7 +218,7 @@ partial class Player {
         try{
             await Task.Delay(350);
             if(!listing || IsDisposed || version!=queueVersion)return;
-            var updated=json.Deserialize<Track[]>(await Call("list"));
+            var updated=(await provider.ReadQueue()).rows;
             if(!listing || IsDisposed || version!=queueVersion)return;
             if(await LoadActiveQueue(version,updated,false))return;
             if(updated==null || updated.Length==0){ReloadQueue();return;}
@@ -269,23 +266,23 @@ partial class Player {
             fromPlaylist=false;
             if(await LoadActiveQueue(version,null,refresh))return;
             for(int i=0;i<32;i++){
-                if(i%4==0)await Call("queue");
+                if(i%4==0)await provider.Send(PlayerCommand.ShowQueue,0);
                 await Task.Delay(180);
                 if(version!=queueVersion || IsDisposed)return;
-                var result=json.Deserialize<Track[]>(await Call("list"));
+                var result=(await provider.ReadQueue()).rows;
                 if(version!=queueVersion || IsDisposed)return;
                 if(result!=null && result.Length>0){
-                    string source=flowMode?"":json.Deserialize<string>(await Call("queueSource"));
+                    string source=flowMode?"":await provider.QueueSource();
                     if(version!=queueVersion || IsDisposed)return;
                     if(flowMode){
-                        string current=json.Deserialize<string>(await Call("playingId"));
+                        string current=await provider.CurrentId();
                         if(version!=queueVersion || IsDisposed)return;
-                        if(NumericId(current) && !result.Any(t=>t.id==current))continue;
+                        if(provider.IsValidId(current) && !result.Any(t=>t.id==current))continue;
                     }
-                    if(NumericId(source) && source!=activePlaylist){
+                    if(provider.IsValidId(source) && source!=activePlaylist){
                         UsePlaylist(source);
                         if(await LoadActiveQueue(version,result,false)){
-                            if(!compact && !IsDisposed && version==queueVersion)Command("hideQueue",0);
+                            if(!compact && !IsDisposed && version==queueVersion)Command(PlayerCommand.HideQueue,0);
                             return;
                         }
                     }
@@ -293,7 +290,7 @@ partial class Player {
                 }
             }
             StartLiveQueue(version);
-            if(!compact)Command("hideQueue",0);
+            if(!compact)Command(PlayerCommand.HideQueue,0);
         }catch(InvalidOperationException){
             if(!IsDisposed && version==queueVersion){StartLiveQueue(version);Hint("Не удалось открыть очередь");}
         }
@@ -301,59 +298,50 @@ partial class Player {
     async void PlayRow(int index){
         if(!listing || index<0 || index>=tracks.Length)return;
         var target=tracks[index];
-        FlowLog("PL flow="+flowMode+" saved="+fromPlaylist+" id="+NumericId(target.id));
+        FlowLog("PL flow="+flowMode+" saved="+fromPlaylist+" id="+provider.IsValidId(target.id));
         if(target.provisional && Matches(target,s) && s.duration>0){
-            Command("seekto",0);
-            if(!s.playing)Command("play",0);
+            Command(PlayerCommand.Seek,0);
+            if(!s.playing)Command(PlayerCommand.Play,0);
             return;
         }
-        if(fromPlaylist && NumericId(activePlaylist) && String.IsNullOrEmpty(target.key)){
+        if(fromPlaylist && provider.IsValidId(activePlaylist) && String.IsNullOrEmpty(target.key)){
             PlayCatalog(target.id,activePlaylist,Occurrence(tracks,index));return;
         }
         int request=++playRequest;
-        var data=json.Serialize(new {key=target.key,request=request,id=target.id,title=target.title,name=target.name,flow=flowMode});
-        try {
-            for(int i=0;i<32 && request==playRequest && !IsDisposed;i++){
-                var result=await web.ExecuteScriptAsync("window.soundAmp && soundAmp('track',"+data+")");
-                if(request!=playRequest || IsDisposed)return;
-                if(result=="\"playing\""){until=DateTime.MinValue;Poll(this,EventArgs.Empty);return;}
-                if(result=="\"failed\""){Hint("Не удалось воспроизвести трек");return;}
-                if(result=="\"disabled\""){Hint("Трек недоступен");return;}
-                if(result=="\"missing\"" && i>=12){Hint("Трека уже нет в очереди Звука");return;}
-                await Task.Delay(200);
-            }
-            if(request==playRequest && !IsDisposed)
-                Hint(opening!=null?"Загрузка трека…":"Запуск трека не подтверждён");
+        Func<bool> current=()=>request==playRequest && !IsDisposed;
+        try{
+            var result=await provider.PlayRow(target,flowMode,request,current);
+            if(!current())return;
+            if(result==StartResult.Started){until=DateTime.MinValue;Poll(this,EventArgs.Empty);return;}
+            if(result==StartResult.Failed){Hint("Не удалось воспроизвести трек");return;}
+            if(result==StartResult.Disabled){Hint("Трек недоступен");return;}
+            if(result==StartResult.Missing){Hint("Трека уже нет в очереди");return;}
+            Hint(opening!=null?"Загрузка трека…":"Запуск трека не подтверждён");
         }catch(InvalidOperationException){if(!IsDisposed)Hint("Не удалось запустить трек");}
-        finally{if(!IsDisposed && !compact && request==playRequest)Command("hideQueue",0);}
+        finally{if(!IsDisposed && !compact && request==playRequest)Command(PlayerCommand.HideQueue,0);}
     }
     Dictionary<string,char> rowMarks=new Dictionary<string,char>();
     int markRequest;
     async void RefreshRowRatings(){
-        if(!ready || IsDisposed)return;
+        if(ratings==null || !ready || IsDisposed)return;
         int request=++markRequest;
         var ids=(listing?tracks:new Track[0]).Concat(catalogMode && listId!=""?catalogRows:new Track[0])
-            .Select(t=>t.id).Where(NumericId).Distinct().ToArray();
+            .Select(t=>t.id).Where(provider.IsValidId).Distinct().ToArray();
         if(ids.Length==0)return;
-        var marks=new Dictionary<string,char>();
+        Func<bool> current=()=>!IsDisposed && request==markRequest;
         try{
-            for(int i=0;i<ids.Length;i+=500){
-                var part=ids.Skip(i).Take(500).ToArray();
-                var raw=await web.ExecuteScriptAsync("window.soundAmp && soundAmp('rowRatings',"+json.Serialize(part)+")");
-                if(IsDisposed || request!=markRequest)return;
-                var result=json.Deserialize<string>(raw);
-                if(result==null || result.Length!=part.Length)return;
-                for(int j=0;j<part.Length;j++)marks[part[j]]=result[j];
-            }
+            var marks=await ratings.Ratings(ids,current);
+            if(!current() || marks==null)return;
             rowMarks=marks;
             playlist.Invalidate();catalogList.Invalidate();
         }catch(InvalidOperationException){}
     }
     char RowMark(Track track,bool current){
+        if(ratings==null)return ' ';
         if(current && s.like==1)return '+';
         if(current && s.dislike==1)return '!';
         char status;
-        if(!NumericId(track.id))return '?';
+        if(!provider.IsValidId(track.id))return '?';
         return rowMarks.TryGetValue(track.id,out status)?status:'.';
     }
     void DrawRow(object sender,DrawItemEventArgs e){

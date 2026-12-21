@@ -1,4 +1,4 @@
-param([switch]$TestBuild,[switch]$ApiBuild)
+param([switch]$TestBuild,[switch]$ApiBuild,[ValidateSet('All','Zvuk')][string]$Provider='All')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force bin | Out-Null
@@ -13,7 +13,8 @@ New-Item -ItemType Directory -Force dist | Out-Null
 $resources=foreach($name in $libs){
     "/resource:bin\$name,$name"
 }
-$output=if($ApiBuild){'dist\SoundAmp.API.test.exe'}else{'dist\SoundAmp.test.exe'}
+$app=if($Provider -eq 'Zvuk'){'SoundAmp.Zvuk'}elseif($ApiBuild){'SoundAmp.API'}else{'SoundAmp'}
+$output="dist\$app.test.exe"
 $defines=if($ApiBuild){'/define:WEB,API_BUILD'}else{'/define:WEB'}
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $win="$env:windir\System32\WinMetadata"
@@ -23,15 +24,23 @@ foreach($lib in 'System.Runtime.InteropServices.WindowsRuntime','System.Threadin
  $dll=(Get-ChildItem "$env:windir\Microsoft.NET\assembly\GAC_MSIL\$lib\*\$lib.dll" | Select-Object -First 1).FullName
  $refs+="/r:$dll"
 }
-$features=@('LocalAudio.cs','AudioPlayback.cs','WindowStateStore.cs','PlaybackQueue.cs','Equalizer.cs','/resource:wave.js,wave.js','/resource:audio.js,audio.js','/resource:browser-eq.js,browser-eq.js')
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ $defines "/out:$output" /r:bin\Microsoft.Web.WebView2.Core.dll /r:bin\Microsoft.Web.WebView2.WinForms.dll /r:System.Web.Extensions.dll @resources @refs /resource:controls.js,controls.js /resource:queue.js,queue.js /resource:bridge.js,bridge.js /resource:consent.js,consent.js /resource:catalog.js,catalog.js native\Program.cs Player.cs Skin.cs Extras.cs Karaoke.cs Layout.cs DockWindow.cs ToolPane.cs ListSurface.cs WebTest.cs @features
+$features=@('LocalAudio.cs','AudioPlayback.cs','WindowStateStore.cs','PlaybackQueue.cs','Equalizer.cs',
+            'Providers\MusicProvider.cs','Providers\ProviderBuild.cs')
+if($Provider -in 'All','Zvuk'){
+    $defines+=',PROVIDER_ZVUK'
+    $features+='Providers\Zvuk\ZvukAdapter.cs','Providers\Zvuk\ZvukPlayback.cs'
+    foreach($scriptName in 'controls.js','queue.js','bridge.js','consent.js','catalog.js','wave.js','audio.js','browser-eq.js'){
+        $features+="/resource:Providers\Zvuk\$scriptName,$scriptName"
+    }
+}
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ $defines "/out:$output" /r:bin\Microsoft.Web.WebView2.Core.dll /r:bin\Microsoft.Web.WebView2.WinForms.dll /r:System.Web.Extensions.dll @resources @refs native\Program.cs Player.cs Skin.cs Extras.cs Karaoke.cs Layout.cs DockWindow.cs ToolPane.cs ListSurface.cs WebTest.cs @features
 if($LASTEXITCODE){throw 'Build failed'}
 
 
 if($TestBuild){Get-Item -LiteralPath $output | Select-Object FullName,Length;return}
-if($ApiBuild){
-  Move-Item -LiteralPath $output -Destination dist\SoundAmp.API.exe -Force
-  Get-Item -LiteralPath dist\SoundAmp.API.exe | Select-Object FullName,Length
+if($ApiBuild -or $Provider -ne 'All'){
+  Move-Item -LiteralPath $output -Destination "dist\$app.exe" -Force
+  Get-Item -LiteralPath "dist\$app.exe" | Select-Object FullName,Length
   return
 }
 Copy-Item -LiteralPath dist\SoundAmp.test.exe -Destination bin\SoundAmp.new.exe

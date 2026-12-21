@@ -46,17 +46,18 @@ partial class Player {
             Arrange();
         }
         internal void Transport(Action refresh){
-            previous=ButtonAt("|◀","Предыдущий трек",()=>player.Command("previoustrack",0));
-            play=ButtonAt("▶","Воспроизведение или пауза",()=>player.Command("toggle",0));
-            next=ButtonAt("▶|","Следующий трек",()=>player.Command("nexttrack",0));
+            previous=ButtonAt("|◀","Предыдущий трек",()=>player.Command(PlayerCommand.Previous,0));
+            play=ButtonAt("▶","Воспроизведение или пауза",()=>player.Command(PlayerCommand.Toggle,0));
+            next=ButtonAt("▶|","Следующий трек",()=>player.Command(PlayerCommand.Next,0));
             if(refresh!=null)action=ButtonAt("↻","Обновить очередь",refresh);
             Arrange();
         }
         internal void Library(Action goBack,Action open,Action refresh){
             back=ButtonAt("‹ НАЗАД","К плейлистам",goBack);
             play=ButtonAt("ОТКРЫТЬ","Открыть выбранную строку",open);
-            wave=ButtonAt("▶ Мой поток","Запустить «Мой поток» в Звуке",player.StartWave);
+            wave=ButtonAt("▶ "+player.FlowName,"Запустить «"+player.FlowName+"»",player.StartWave);
             wave.ForeColor=player.lime;
+            wave.Visible=player.recommendations!=null;
             action=ButtonAt("↻","Обновить плейлисты",refresh);
             Arrange();
         }

@@ -14,7 +14,7 @@ partial class Player {
         if(savedShuffle!=true || activeSongs.Length<2)return activeSongs;
         if(mixedSongs!=null)return mixedSongs;
         var rows=(Track[])activeSongs.Clone();
-        string id=currentSource!=null && NumericId(currentSource.id)?currentSource.id:s.trackId;
+        string id=currentSource!=null && provider.IsValidId(currentSource.id)?currentSource.id:s.trackId;
         int at=Array.FindIndex(rows,t=>t.id==id);
         // Keep the playing item first. Fisher-Yates shuffles occurrences,
         // so duplicate entries stay in the list and Back reverses Next.
@@ -47,30 +47,24 @@ partial class Player {
     string liveSnapshot="";
     int pageRequest;
     bool pagePlayPending {get{return pageRequest!=0 && pageRequest==playRequest;}}
-    readonly Dictionary<string,Task<Reply>> songRequests=new Dictionary<string,Task<Reply>>();
     Track[] SavedRows(){
-        if(browserFlow || flowMode || startingWave || pagePlayPending || !NumericId(activePlaylist))return null;
+        if(playlists==null || browserFlow || flowMode || startingWave || pagePlayPending || !provider.IsValidId(activePlaylist))return null;
         var rows=savedShuffle.HasValue?LocalOrder():fromPlaylist && tracks.Length>0?tracks:activeSongs;
         return rows.Length>0?rows:null;
-    }
-    object SavedOrder(Track[] rows,int direction,bool automatic){
-        return new {direction=direction,automatic=automatic,playlistId=activePlaylist,
-            rows=rows.Select(t=>new {id=t.id,title=t.title,name=t.name}).ToArray()};
     }
     async Task<bool> StepSavedPlaylist(Track[] rows,int direction){
         int request=++playRequest;
         try{
             // Use the PL order, including repeated tracks and the shuffled
             // prefix. The site may have mounted only a handful of these rows.
-            var args=json.Serialize(SavedOrder(rows,direction,false));
-            string result=await web.ExecuteScriptAsync("window.soundAmp && soundAmp('savedStep',"+args+")");
+            var result=await playlists.Step(activePlaylist,rows,direction);
             if(IsDisposed || request!=playRequest)return true;
-            if(result=="\"started\""){
+            if(result==StartResult.Started){
                 FlowLog("saved step direct");
                 until=DateTime.MinValue;
                 return true;
             }
-            if(result=="\"boundary\""){
+            if(result==StartResult.Boundary){
                 Hint(direction>0?"Конец плейлиста":"Начало плейлиста");
                 return true;
             }
@@ -78,33 +72,11 @@ partial class Player {
             return false;
         }catch(InvalidOperationException){return false;}
     }
-    static bool NumericId(string id){
-        return !String.IsNullOrEmpty(id) && id.Length<=24 && id.All(c=>c>='0' && c<='9');
-    }
-    // Read every page for a finite playlist, even if the player paints only a short
-    // "up next" section. Keep repeated IDs in their original positions.
-    async Task<Track[]> AllSongs(string id,Func<bool> current){
-        var all=new List<Track>();
-        const int pageSize=50;
-        for(int offset=0;current();offset+=pageSize){
-            // Both restored windows may request the same page simultaneously.
-            string key=id+"/"+offset;
-            Task<Reply> fetch;
-            if(!songRequests.TryGetValue(key,out fetch))songRequests[key]=fetch=Data("songs",id,offset);
-            var page=await fetch;
-            Task<Reply> pendingPage;
-            if(songRequests.TryGetValue(key,out pendingPage) && pendingPage==fetch)songRequests.Remove(key);
-            if(!current() || page==null || page.rows==null)return null;
-            all.AddRange(page.rows);
-            if(!page.more)return all.ToArray();
-        }
-        return null;
-    }
     // The full website can start a playlist before PL has ever been opened.
     // Cache its pages without opening either queue window.
     async void CacheSavedRows(string id){
         Func<bool> current=()=>!IsDisposed && activePlaylist==id && !listing && activeSongs.Length==0;
-        var songs=await AllSongs(id,current);
+        var songs=await playlists.Songs(id,current);
         if(songs!=null && current())activeSongs=songs;
     }
     void UsePlaylist(string id,bool flow=false){
@@ -118,8 +90,9 @@ partial class Player {
             activeSongs=new Track[0];
         }
         if(id!="" && activeSongs.Length==0 && catalogComplete && listId==id)activeSongs=catalogRows;
-        if(!listing && NumericId(id) && activeSongs.Length==0)CacheSavedRows(id);
+        if(playlists!=null && !listing && provider.IsValidId(id) && activeSongs.Length==0)CacheSavedRows(id);
     }
+    string FlowFailure {get{return provider.Name+" не запустил «"+FlowName+"»";}}
     void SetFlow(string notice){
         UsePlaylist("",true);
         flowNotice=notice;
@@ -132,26 +105,26 @@ partial class Player {
         if(!listing)return;
         if(notice==""){ReloadQueue();return;}
         playlist.Items.Clear();playlist.Items.Add(notice);
-        queuePane.Info("МОЙ ПОТОК",false);
+        queuePane.Info(FlowName.ToUpperInvariant(),false);
     }
-    void ObserveQueue(State next){
+    void ObserveQueue(PlaybackState next){
         if(startingWave || pagePlayPending)return;
-        if(next.sourceChange=="wave"){SetFlow("Запускаю «Мой поток»…");return;}
-        if(next.sourceChange=="wave-playing"){SetFlow("");return;}
-        if(next.sourceChange=="wave-error"){
-            SetFlow("Звук не запустил «Мой поток»");
+        if(next.change==QueueChange.FlowStarting){SetFlow("Запускаю «"+FlowName+"»…");return;}
+        if(next.change==QueueChange.FlowPlaying){SetFlow("");return;}
+        if(next.change==QueueChange.FlowFailed){
+            SetFlow(FlowFailure);
             Hint(flowNotice);return;
         }
-        if(!String.IsNullOrEmpty(next.sourceChange)){
-            UsePlaylist(NumericId(next.sourceChange)?next.sourceChange:"");
+        if(next.change==QueueChange.Playlist){
+            UsePlaylist(next.playlistId);
             if(listing)ReloadQueue();
-        }else if(next.playing && next.trackId!=s.trackId && NumericId(next.trackId) &&
+        }else if(next.playing && next.trackId!=s.trackId && provider.IsValidId(next.trackId) &&
             activeSongs.Length>0 && !activeSongs.Any(t=>t.id==next.trackId)){
             UsePlaylist("");
             if(listing)ReloadQueue();
         }
     }
-    static bool Matches(Track t,State state){
+    static bool Matches(Track t,PlaybackState state){
         if(!String.IsNullOrEmpty(t.id) && !String.IsNullOrEmpty(state.trackId))return t.id==state.trackId;
         return !String.IsNullOrEmpty(state.title) && String.Equals(t.title,state.title,StringComparison.CurrentCultureIgnoreCase);
     }
@@ -200,13 +173,13 @@ partial class Player {
         nextLiveRead=DateTime.UtcNow.AddSeconds(2);
         try{
             // Read only. Never toggle the visible site's queue to refresh PL.
-            string raw=await Call("list");
+            var snapshot=await provider.ReadQueue();
             if(!listing || version!=queueVersion || IsDisposed || fromPlaylist || pagePlayPending || startingWave)return;
-            if(raw==liveSnapshot)return;
-            var visible=json.Deserialize<Track[]>(raw);
+            if(snapshot.revision==liveSnapshot)return;
+            var visible=snapshot.rows;
             if(visible==null || visible.Length==0)return;
             if(!String.IsNullOrEmpty(s.title) && !visible.Any(t=>Matches(t,s)))return;
-            liveSnapshot=raw;
+            liveSnapshot=snapshot.revision;
             // Keep the preceding rows when the site advances a sliding window.
             int offset=Array.FindIndex(tracks,t=>t.key==visible[0].key);
             if(offset>0 && !tracks.Take(offset).Select(t=>t.key).Intersect(visible.Select(t=>t.key)).Any())
@@ -244,11 +217,11 @@ partial class Player {
     }
     async Task<bool> LoadActiveQueue(int version,Track[] visible,bool refresh){
         string id=activePlaylist;
-        if(!NumericId(id))return false;
+        if(playlists==null || !provider.IsValidId(id))return false;
         Func<bool> current=()=>!IsDisposed && listing && queueVersion==version && activePlaylist==id;
         var songs=activeSongs;
         if(songs.Length==0 || refresh){
-            var loaded=await AllSongs(id,current);
+            var loaded=await playlists.Songs(id,current);
             if(!current())return true;
             if(loaded!=null){activeSongs=songs=loaded;mixedSongs=null;}
             else if(songs.Length>0)Hint("Показываю предыдущую загрузку");
@@ -258,14 +231,14 @@ partial class Player {
             return false;
         }
         if(!savedShuffle.HasValue && s.shuffle>0 && visible==null){
-            await Call("queue");
+            await provider.Send(PlayerCommand.ShowQueue,0);
             for(int i=0;i<8 && current();i++){
                 await Task.Delay(150);
                 if(!current())return true;
-                visible=json.Deserialize<Track[]>(await Call("list"));
+                visible=(await provider.ReadQueue()).rows;
                 if(visible!=null && visible.Length>0)break;
             }
-            if(!compact && current())Command("hideQueue",0);
+            if(!compact && current())Command(PlayerCommand.HideQueue,0);
         }
         if(!current())return true;
         fromPlaylist=true;
@@ -273,37 +246,27 @@ partial class Player {
         return true;
     }
     async void StartWave(){
-        if(!ready || startingWave)return;
+        if(recommendations==null || !ready || startingWave)return;
         int n=++playRequest;
         startingWave=true;
         listsPane.wave.Enabled=false;
         LayoutPlayer();
-        bool navigated=false;
-        Hint("Запускаю «Мой поток»…");
+        Func<bool> current=()=>n==playRequest && !IsDisposed;
+        string starting="Запускаю «"+FlowName+"»…";
+        Hint(starting);
         try{
-            for(int i=0;i<50 && n==playRequest && !IsDisposed;i++){
-                string result=await web.ExecuteScriptAsync("window.soundAmp && soundAmp('wave',"+n+")");
-                if(n!=playRequest || IsDisposed)return;
-                if(result=="\"home\"" && !navigated){
-                    navigated=true;
-                    web.CoreWebView2.Navigate("https://zvuk.com/");
-                }
-                if(result=="\"starting\"")SetFlow("Запускаю «Мой поток»…");
-                if(result=="\"failed\""){
-                    SetFlow("Звук не запустил «Мой поток»");
-                    Hint(flowNotice);return;
-                }
-                if(result=="\"playing\""){
-                    until=DateTime.MinValue;
-                    SetFlow("");
-                    Poll(this,EventArgs.Empty);
-                    return;
-                }
-                await Task.Delay(250);
-            }
-            if(!IsDisposed && n==playRequest){
-                if(flowNotice!="")SetFlow("Звук не запустил «Мой поток»");
-                Hint("Выберите «Мой поток» на главной");
+            var result=await recommendations.StartFlow(n,current,()=>SetFlow(starting));
+            if(!current())return;
+            if(result==StartResult.Started){
+                until=DateTime.MinValue;
+                SetFlow("");
+                Poll(this,EventArgs.Empty);
+            }else if(result==StartResult.Failed){
+                SetFlow(FlowFailure);
+                Hint(flowNotice);
+            }else{
+                if(flowNotice!="")SetFlow(FlowFailure);
+                Hint("Выберите «"+FlowName+"» на главной");
             }
         }catch(InvalidOperationException){if(!IsDisposed)Hint("Не удалось запустить волну");}
         finally{

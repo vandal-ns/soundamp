@@ -7,7 +7,11 @@ $files=@(
     'build.ps1','build-web.ps1','test.ps1','package-source.ps1',
     'native/Program.cs','Player.cs','Skin.cs','Extras.cs','Layout.cs','DockWindow.cs',
     'ToolPane.cs','ListSurface.cs','Karaoke.cs','WindowStateStore.cs','PlaybackQueue.cs','WebTest.cs',
-    'bridge.js','catalog.js','consent.js','controls.js','queue.js','wave.js','Equalizer.cs','audio.js','browser-eq.js',
+    'Equalizer.cs','Providers/MusicProvider.cs','Providers/ProviderBuild.cs',
+    'Providers/Zvuk/ZvukAdapter.cs','Providers/Zvuk/ZvukPlayback.cs',
+    'Providers/Zvuk/bridge.js','Providers/Zvuk/catalog.js','Providers/Zvuk/consent.js',
+    'Providers/Zvuk/controls.js','Providers/Zvuk/queue.js','Providers/Zvuk/wave.js',
+    'Providers/Zvuk/audio.js','Providers/Zvuk/browser-eq.js',
     'LocalAudio.cs','AudioPlayback.cs'
 )
 $out=Join-Path $PSScriptRoot 'dist'

@@ -46,7 +46,7 @@ partial class Player {
         connectionStatus=new Label{ForeColor=Color.White,TextAlign=ContentAlignment.MiddleCenter};
         var retry=Btn(0,0,150,28,"ПОВТОРИТЬ",delegate{
             offline.Visible=false;
-            web.CoreWebView2.Navigate("https://zvuk.com/");
+            provider.Home();
         });
         offline.Controls.Add(connectionStatus);
         offline.Controls.Add(retry);
@@ -59,7 +59,7 @@ partial class Player {
         offline.BringToFront();
     }
     void ConnectionStatus(string error){
-        if(error!=null)connectionStatus.Text="Не удалось открыть zvuk.com\r\nПроверьте подключение и повторите попытку.  •  "+error;
+        if(error!=null)connectionStatus.Text="Не удалось открыть "+provider.Label.ToLowerInvariant()+"\r\nПроверьте подключение и повторите попытку.  •  "+error;
         offline.Visible=error!=null;
     }
     void LayoutPlayer(){
@@ -91,7 +91,7 @@ partial class Player {
             if(Math.Abs(web.ZoomFactor-zoom)>.005)web.ZoomFactor=zoom;
         }
         browser.Visible=!compact || listing || startingWave || awaitingContent || pagePlayPending;
-        library.Text=compact?"ЗВУК ↗":"МИНИ";
+        library.Text=compact?provider.Name.ToUpperInvariant()+" ↗":"МИНИ";
         pl.ForeColor=listing?lime:Color.White;
         listsButton.ForeColor=catalogMode?lime:Color.White;
         lyricsButton.ForeColor=showWords?lime:Color.White;

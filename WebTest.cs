@@ -6,6 +6,10 @@ using System.Linq;
 using Microsoft.Web.WebView2.Core;
 
 partial class Player {
+    async System.Threading.Tasks.Task CheckSite(){
+        var result=await web.ExecuteScriptAsync("({host:location.hostname,state:document.readyState,bridge:typeof window.soundAmp,buttons:document.querySelectorAll('button').length})");
+        File.WriteAllText("site.log",note+" "+result);
+    }
 #if API_BUILD
     internal const string testLog="native-test.log";
     const string previewPrefix="api-";
@@ -32,7 +36,7 @@ partial class Player {
             lyricsPane.Left-=D(14);lyricsPane.Top-=D(11);
             lyricsPane.cross.PerformClick();
             Bounds=first;
-            Command("volume",0);
+            Command(PlayerCommand.Volume,0);
             quality.PerformClick();
             audio.enabled=true;audio.levels[3]=-6;audio.levels[0]=-3;
             ToggleEqualizer();
@@ -40,7 +44,7 @@ partial class Player {
             activePlaylist=listId="5";listTitle="Плейлист 5";
             File.AppendAllText(testLog,Environment.NewLine+"Layout fixture configured");
         }else{
-            if(restored==null || !compact || Bounds!=first || !listing || !catalogMode || showWords ||
+            if(restored==null || restored.providerId!=provider.Id || !compact || Bounds!=first || !listing || !catalogMode || showWords ||
                !queuePane.Visible || !listsPane.Visible || lyricsPane.Visible || listsPane.Bounds!=lib ||
                queuePane.Height!=D(27) || queuePane.Left!=q.Left || queuePane.Top!=q.Top || activePlaylist!="5" || listId!="5")
                 throw new Exception("Startup layout "+Bounds+" PL="+queuePane.Bounds+" playlists="+listsPane.Bounds);
@@ -270,7 +274,22 @@ partial class Player {
             throw new Exception("Browser EQ automatic advance "+await web.ExecuteScriptAsync("[eqEnds,reloads,tone.currentTime,eqRms()/dry]"));
         audio.levels=oldLevels;ChangeEq();
     }
+    async System.Threading.Tasks.Task TestProvider(){
+        if(provider.Id!="zvuk" || lyrics==null || playlists==null || recommendations==null ||
+            transport==null || ratings==null)throw new Exception("Missing Zvuk capabilities");
+        if(!provider.IsValidId("12") || provider.IsValidId("track/12") || provider.IsValidId(null))
+            throw new Exception("Zvuk identifier validation");
+        var old=json.Deserialize<WindowLayout>("{\"version\":1,\"playlist\":\"5\"}");
+        if(old.providerId!=provider.Id)throw new Exception("Legacy layout provider");
+        Func<bool> stale=()=>false;
+        if(await playlists.Songs("12",stale)!=null ||
+           await playlists.PlaySong("1","12",0,false,1,stale)!=StartResult.Cancelled ||
+           await recommendations.StartFlow(1,stale,()=>{throw new Exception("Cancelled flow started");})!=StartResult.Cancelled ||
+           await provider.PlayRow(new Track{id="1"},false,1,stale)!=StartResult.Cancelled)
+            throw new Exception("Cancelled adapter request");
+    }
     async System.Threading.Tasks.Task Test(CoreWebView2Environment env){
+        await TestProvider();
         // A silent, real-time source is substituted only for this fixture host.
         // Fail if Chromium even tries to download the fixture audio itself.
         var playback=Path.Combine(folder,"playback-test.wav");
@@ -453,7 +472,7 @@ partial class Player {
         await System.Threading.Tasks.Task.Delay(1300);
         var consentResult=await web.ExecuteScriptAsync("custom.dataset.hit==='1' && !empty.checked && !deep.checked && !off.dataset.hit && !ad.checked && terms.checked && requiredAd.checked && document.querySelector('button[role=checkbox]').getAttribute('aria-checked')==='false'");
         await web.ExecuteScriptAsync("deep.click();ad.click();document.body.append('update')");
-        Command("volume",0.37);
+        Command(PlayerCommand.Volume,0.37);
         await web.ExecuteScriptAsync("soundAmp('nexttrack');launch.click()");
         for(int i=0;i<60 && (localAudio==null || localAudio.Position<.1);i++)await System.Threading.Tasks.Task.Delay(50);
         if(compact || localAudio==null || localAudio.Position<=0 || audio.enabled || browserAudioRequests!=0 ||
@@ -502,12 +521,12 @@ partial class Player {
             throw new Exception("Lost play before late src "+await web.ExecuteScriptAsync("[a.paused,a.currentTime,window.startedLate,window.resolutions]"));
         if(await web.ExecuteScriptAsync("a.volume===.37 && soundAmp('state').savedVolume===.37")!="true")
             throw new Exception("Volume before playback");
-        Command("volume",0);
+        Command(PlayerCommand.Volume,0);
         await web.ExecuteScriptAsync("window.second=new Audio(wav());a.pause();second.play()");
         await System.Threading.Tasks.Task.Delay(160);
         if(await web.ExecuteScriptAsync("second.volume===0 && soundAmp('state').volume===0")!="true")
             throw new Exception("Zero volume on replacement audio");
-        Command("volume",.37);
+        Command(PlayerCommand.Volume,.37);
         await web.ExecuteScriptAsync("second.pause();a.play().then(()=>window.resumedA=true)");
         for(int i=0;i<60 && await web.ExecuteScriptAsync("window.resumedA")!="true";i++)
             await System.Threading.Tasks.Task.Delay(50);
@@ -584,7 +603,7 @@ partial class Player {
             return true;
         })()");
         if(features!="true")throw new Exception("Mini controls failed: "+features);
-        s=json.Deserialize<State>(await Call("state"));Modes();
+        s=await provider.ReadState();Modes();
         if(like.Text!="♥" || like.ForeColor==Color.Gainsboro)throw new Exception("Selected like not visible");
         pl.PerformClick();
         for(int i=0;i<80 && tracks.Length!=2;i++)await System.Threading.Tasks.Task.Delay(100);
@@ -599,7 +618,7 @@ partial class Player {
         for(int i=0;i<40 && (s.title!="Test" || !s.playing || s.pos<=0);i++)await System.Threading.Tasks.Task.Delay(100);
         await web.ExecuteScriptAsync("window.reloadSelection=false");
         var selected=await web.ExecuteScriptAsync("plays===1 && !a.paused && a.currentTime>0 && navigator.mediaSession.metadata.title==='Test' && openedCount===1");
-        if(selected!="true" || !s.playing || s.title!="Test")throw new Exception("Double click did not play selected audio: "+await Call("state"));
+        if(selected!="true" || !s.playing || s.title!="Test")throw new Exception("Double click did not play selected audio: "+json.Serialize(await provider.ReadState()));
         if(s.like!=0 || s.dislike!=1 || s.shuffle!=1 || s.dislikeIcon==null)throw new Exception("Wrong state after track change");
         if(localAudio==null || browserAudioRequests!=0 ||
             await web.ExecuteScriptAsync("nativePaused.call(a) && !nativeSrc.call(a) && a.currentTime>0 && resolvedId==='2' && formats.at(-1)==='flac'")!="true")
@@ -621,8 +640,7 @@ partial class Player {
         for(int i=0;i<80 && tracks.Length!=2;i++)await System.Threading.Tasks.Task.Delay(100);
         if(!compact || !listing || tracks.Length!=2 || await web.ExecuteScriptAsync("openedCount===2")!="true")
             throw new Exception("Reopening PL from mini failed");
-        var raw=await web.ExecuteScriptAsync("window.next && soundAmp('state')");
-        s=json.Deserialize<State>(raw);
+        s=await provider.ReadState();
         var paused=await web.ExecuteScriptAsync("soundAmp('toggle');!soundAmp('state').playing");
         var manual=await web.ExecuteScriptAsync("ad.checked && deep.checked && custom.dataset.hit==='1'");
         Modes();toggle.Text="▶";
@@ -635,8 +653,8 @@ partial class Player {
         lyricsButton.PerformClick();
         for(int i=0;i<50 && !words.song.timed;i++)await System.Threading.Tasks.Task.Delay(100);
         if(!words.song.timed || words.song.lines.Count!=9 || !lyricsPane.Visible || (area.Right-Right>=lyricsPane.Width && lyricsPane.Left!=Right) || words.Now!=4.5)
-            throw new Exception("Lyrics did not load at right, visible="+words.Visible+" id="+lyricId+" pending="+pending.Count);
-        if((await Data("lyrics","3")).text!="Запасной вариант")throw new Exception("GraphQL lyrics");
+            throw new Exception("Lyrics did not load at right, visible="+words.Visible+" id="+lyricId);
+        if((await lyrics.Lyrics("3"))!="Запасной вариант")throw new Exception("GraphQL lyrics");
         s.trackId="1";SyncLyrics();
         s.trackId="2";SyncLyrics();
         await System.Threading.Tasks.Task.Delay(600);
@@ -682,7 +700,7 @@ partial class Player {
         await System.Threading.Tasks.Task.Delay(160);
         if(await web.ExecuteScriptAsync("Math.abs(a.currentTime-6)<.1 && a.paused")!="true")
             throw new Exception("Wrapped word did not use correct timestamp");
-        words.SetText((await Data("lyrics","2")).text,"");
+        words.SetText((await lyrics.Lyrics("2")),"");
         s.pos=1.5;SyncLyrics();
         if(words.song.Index(words.Now)!=1)throw new Exception("Lyrics seek");
         s.trackId="1";SyncLyrics();
@@ -738,9 +756,9 @@ partial class Player {
         for(int i=0;i<145 && (localAudio==null || localAudio==beforeEnd || currentSource.id!="101" || localAudio.Position<=0);i++)
             await System.Threading.Tasks.Task.Delay(100);
         if(localAudio==null || localAudio==beforeEnd || currentSource.id!="101" || !wantPlayback || localAudio.Position<=0)
-            throw new Exception("Saved playlist did not advance after natural end: "+await Call("state"));
-        foreach(var step in new[]{new {cmd="nexttrack",id="102"},new {cmd="nexttrack",id="103"},
-            new {cmd="previoustrack",id="102"},new {cmd="previoustrack",id="101"},new {cmd="previoustrack",id="2"}}){
+            throw new Exception("Saved playlist did not advance after natural end: "+json.Serialize(await provider.ReadState()));
+        foreach(var step in new[]{new {cmd=PlayerCommand.Next,id="102"},new {cmd=PlayerCommand.Next,id="103"},
+            new {cmd=PlayerCommand.Previous,id="102"},new {cmd=PlayerCommand.Previous,id="101"},new {cmd=PlayerCommand.Previous,id="2"}}){
             string expected=step.id;
             Command(step.cmd,0);
             for(int i=0;i<45 && (localAudio==null || currentSource.id!=expected || localAudio.Position<=0);i++)
@@ -764,7 +782,7 @@ partial class Player {
             throw new Exception("Shuffle auto-advance while PL closed");
         Playlist();
         if(!tracks.SequenceEqual(mixed))throw new Exception("Reopening PL changed the shuffled order");
-        Command("nexttrack",0);
+        Command(PlayerCommand.Next,0);
         for(int i=0;i<45 && (localAudio==null || currentSource.id!=mixed[2].id || localAudio.Position<=0);i++)
             await System.Threading.Tasks.Task.Delay(100);
         if(localAudio==null || currentSource.id!=mixed[2].id || !wantPlayback || localAudio.Position<=0)
@@ -806,7 +824,7 @@ partial class Player {
            browserEqStatus!="bypass" || !eqPane.eqPower.Enabled || !eq.Enabled || !tips.GetToolTip(quality).Contains("Звук") ||
            await web.ExecuteScriptAsync("!nativePaused.call(a) && !!nativeSrc.call(a) && !window.resolutions && !soundAmp('state').trackId")!="true")
             throw new Exception("URL-only site flow failed "+siteAudioRequests+" "+await web.ExecuteScriptAsync("[a.error?.message,a.readyState,a.paused]"));
-        Command("nexttrack",0);
+        Command(PlayerCommand.Next,0);
         for(int i=0;i<40 && await web.ExecuteScriptAsync("a.currentTime>.1 && soundAmp('state').trackId==='2'")!="true";i++)
             await System.Threading.Tasks.Task.Delay(100);
         if(listing || !compact || localAudio!=null ||

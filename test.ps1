@@ -1,12 +1,13 @@
-param([switch]$Installed)
+param([switch]$Installed,[ValidateSet('All','Zvuk')][string]$Provider='All')
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    $app=if($Provider -eq 'Zvuk'){'SoundAmp.Zvuk'}else{'SoundAmp.API'}
     if($Installed){
-        $exe='dist\SoundAmp.API.exe'
+        $exe="dist\$app.exe"
     }else{
-        & .\build.ps1 -TestBuild
-        $exe='dist\SoundAmp.API.test.exe'
+        & .\build.ps1 -TestBuild -Provider $Provider
+        $exe="dist\$app.test.exe"
     }
     $path=(Resolve-Path -LiteralPath $exe).Path
     foreach($arguments in @('--test','--test --save-layout','--test --read-layout')){

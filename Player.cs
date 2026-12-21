@@ -18,24 +18,22 @@ partial class Player : DockWindow {
         CoreWebView2Environment.SetLoaderDllFolderPath(Program.LoaderPath());
         Application.Run(new Player());
     }
-    class State {
-        public string title="",artist="",trackId="",sourceChange="";
-        public double pos=0,duration=0,volume=1;
-        public bool playing=false,open=false;
-        public int shuffle=-1,repeat=-1,like=-1,dislike=-1;
-        public string likeIcon=null,dislikeIcon=null,shuffleIcon=null,repeatIcon=null;
-        public long ratingStamp=0;
-        public double? savedVolume=null;
-    }
-    State s=new State();
-    WebView2 web=new WebView2();
+    PlaybackState s=new PlaybackState();
+    readonly WebView2 web;
+    readonly IMusicProvider provider;
+    readonly ILocalPlaybackBridge transport;
+    readonly IPlaylistProvider playlists;
+    readonly ILyricsProvider lyrics;
+    readonly IRecommendationProvider recommendations;
+    readonly IRatingsProvider ratings;
+    string FlowName {get{return recommendations==null?"Поток":recommendations.FlowName;}}
     Panel bar=new Surface();
     Timer timer=new Timer { Interval=500 };
     JavaScriptSerializer json=new JavaScriptSerializer();
     Size large;
 
     bool busy,compact,ready;
-    string note="Загрузка Звука…";
+    string note;
     DateTime until;
     Button toggle,library,pin;
     Color lime=Color.FromArgb(69,255,62);
@@ -44,6 +42,14 @@ partial class Player : DockWindow {
     float BarY {get{return bar.Height/166f;}}
     float Span {get{return bar.Width/BarX-420;}}
     Player(){
+        web=new WebView2();
+        provider=ProviderBuild.Create(web,x=>D(x),test,check);
+        transport=provider as ILocalPlaybackBridge;
+        playlists=provider as IPlaylistProvider;
+        lyrics=provider as ILyricsProvider;
+        recommendations=provider as IRecommendationProvider;
+        ratings=provider as IRatingsProvider;
+        note="Загрузка • "+provider.Name+"…";
         Text="SoundAmp";
         StartPosition=FormStartPosition.CenterScreen;
         BackColor=Color.FromArgb(35,38,47);
@@ -57,8 +63,8 @@ partial class Player : DockWindow {
         bar.Paint+=Draw;
         BindFrame(bar);
         bar.MouseDown+=MouseBar;
-        bar.MouseMove+=(o,e)=>{if(e.Button==MouseButtons.Left && dragging!="") Slide(e.X);};
-        bar.MouseUp+=(o,e)=>dragging="";
+        bar.MouseMove+=(o,e)=>{if(e.Button==MouseButtons.Left && dragging.HasValue) Slide(e.X);};
+        bar.MouseUp+=(o,e)=>dragging=null;
         Setup();
         SetupOffline();
         if((!test && !check) || ReadLayoutTest)ReadLayout();
@@ -66,6 +72,7 @@ partial class Player : DockWindow {
         FormClosed+=delegate{
             ReleaseLocalAudio();
             audioClock.Dispose();
+            provider.Dispose();
             foreach(var p in panes.ToArray())if(!p.IsDisposed)p.Dispose();
         };
         timer.Tick+=Poll;
@@ -86,15 +93,15 @@ partial class Player : DockWindow {
         float y=p.Y/BarY,x=p.X/BarX;
         return (y>=86 && y<105) || (y>=133 && y<158 && x>=198 && x<298+Span);
     }
-    string dragging="";
+    PlayerCommand? dragging;
     void MouseBar(object o,MouseEventArgs e){
         if(e.Button!=MouseButtons.Left || !SliderHit(bar,e.Location))return;
-        dragging=e.Y/BarY<105?"seekto":"volume";
+        dragging=e.Y/BarY<105?PlayerCommand.Seek:PlayerCommand.Volume;
         Slide(e.X);
     }
     void Slide(int x){
-        bool vol=dragging=="volume";
-        Command(dragging,Math.Min(1,Math.Max(0,(x/BarX-(vol?225:10))/((vol?66:400)+Span))));
+        bool vol=dragging==PlayerCommand.Volume;
+        Command(dragging.Value,Math.Min(1,Math.Max(0,(x/BarX-(vol?225:10))/((vol?66:400)+Span))));
     }
     string Clock(double t){return ((int)t/60).ToString("00")+":"+((int)t%60).ToString("00");}
     void Draw(object sender,PaintEventArgs e){
@@ -117,7 +124,7 @@ partial class Player : DockWindow {
             g.DrawString(Clock(s.duration),small,Brushes.DarkSeaGreen,65,66);
             bool hint=DateTime.Now<until || String.IsNullOrEmpty(s.title);
             g.DrawString(hint?note:s.title,f,green,new RectangleF(125,40,278+extra,21),fmt);
-            g.DrawString(hint?"ZVUK.COM":s.artist,small,Brushes.DarkSeaGreen,new RectangleF(126,62,275+extra,19),fmt);
+            g.DrawString(hint?provider.Label:s.artist,small,Brushes.DarkSeaGreen,new RectangleF(126,62,275+extra,19),fmt);
             g.FillRectangle(Brushes.Black,10,93,400+extra,5);
             int pos=s.duration>0?(int)((400+extra)*Math.Min(1,s.pos/s.duration)):0;
             g.FillRectangle(green,10,93,pos,5);
@@ -145,48 +152,15 @@ partial class Player : DockWindow {
             web.ZoomFactor=Math.Min(1.0,large.Width/(1100.0*scale));
             core.Settings.IsStatusBarEnabled=false;
             core.Settings.AreHostObjectsAllowed=false;
-            string consent;
-            using(var reader=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("consent.js")))
-                consent=reader.ReadToEnd();
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(consent);
-            core.NewWindowRequested+=async (o,a)=>{
-                var def=a.GetDeferral();
-                try {
-                    var popup=new Form{Text="SoundAmp • Вход",Size=new Size(D(560),D(700)),StartPosition=FormStartPosition.CenterParent};
-                    var child=new WebView2{Dock=DockStyle.Fill};
-                    popup.Controls.Add(child);
-                    popup.Show(this);
-                    await child.EnsureCoreWebView2Async(env);
-                    await child.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(consent);
-                    child.CoreWebView2.WindowCloseRequested+=delegate{popup.Close();};
-                    child.CoreWebView2.SourceChanged+=delegate{popup.Text=new Uri(child.CoreWebView2.Source).GetLeftPart(UriPartial.Authority);};
-                    a.NewWindow=child.CoreWebView2;
-                }catch(Exception ex){a.Handled=true;MessageBox.Show(ex.Message);}
-                finally{def.Complete();}
-            };
-            core.WebMessageReceived+=CatalogMessage;
-            SetupPlayback(core,env);
-
-            using(var sound=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("audio.js")))
-            using(var browserEq=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("browser-eq.js")))
-            using(var wave=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("wave.js")))
-            using(var catalog=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("catalog.js")))
-            using(var queue=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("queue.js")))
-            using(var controls=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("controls.js")))
-            using(var reader=new StreamReader(typeof(Player).Assembly.GetManifestResourceStream("bridge.js")))
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(reader.ReadToEnd()
-                    .Replace("// SOUND",sound.ReadToEnd().Replace("/*VOLUME*/null",json.Serialize(audio.volume)))
-                    .Replace("// BROWSER_EQ",browserEq.ReadToEnd().Replace("/*TEST_METER*/",test?
-                        "const meter=context.createAnalyser();tail.connect(meter);window.eqRms=()=>{const x=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(x);return Math.sqrt(x.reduce((s,v)=>s+v*v,0)/x.length);};":""))
-                    .Replace("// CONTROLS",controls.ReadToEnd().Replace("// QUEUE",queue.ReadToEnd()))
-                    .Replace("// CATALOG",catalog.ReadToEnd()).Replace("// WAVE",wave.ReadToEnd()));
+            SetupPlayback();
+            await provider.InitializeAsync(audio.volume);
             ready=true;
             core.NavigationCompleted+=delegate(object o,CoreWebView2NavigationCompletedEventArgs a){
-                if(a.IsSuccess && audio.volume.HasValue)Command("restoreVolume",audio.volume.Value);
+                if(a.IsSuccess && audio.volume.HasValue)Command(PlayerCommand.RestoreVolume,audio.volume.Value);
                 if(a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)
                     ConnectionStatus(a.IsSuccess?null:a.WebErrorStatus.ToString());
                 note=a.IsSuccess?"Выберите трек на сайте":a.WebErrorStatus.ToString()+" • ↻";
-                if(a.IsSuccess && core.Source.StartsWith("https://zvuk.com/",StringComparison.Ordinal))RestoreContent();
+                if(a.IsSuccess && provider.CanRestore)RestoreContent();
                 bar.Invalidate();
             };
             if(test){
@@ -196,12 +170,11 @@ partial class Player : DockWindow {
                 Close();return;
             }
             if(check)core.IsMuted=true;
-            core.Navigate("https://zvuk.com/");
+            provider.Home();
             timer.Start();
             if(check){
                 await System.Threading.Tasks.Task.Delay(7000);
-                var result=await web.ExecuteScriptAsync("({host:location.hostname,state:document.readyState,bridge:typeof window.soundAmp,buttons:document.querySelectorAll('button').length})");
-                File.WriteAllText("site.log",note+" "+result);
+                await CheckSite();
                 Close();
             }
         } catch(Exception ex){
@@ -210,34 +183,33 @@ partial class Player : DockWindow {
             Close();
         }
     }
-    async void Command(string name,double value){
-        if(name=="volume"){
+    async void Command(PlayerCommand name,double value){
+        if(name==PlayerCommand.Volume){
             volumeRevision++;
             audio.volume=s.volume=value;
             bar.Invalidate();
         }
         if(!ready)return;
-        if(name=="shuffle" && SavedRows()!=null && activeSongs.Length>0){
+        if(name==PlayerCommand.Shuffle && SavedRows()!=null && activeSongs.Length>0){
             ToggleSavedShuffle();
             return;
         }
-        if(name=="nexttrack" || name=="previoustrack"){
-            FlowLog(name+" flow="+flowMode+" rows="+tracks.Length);
+        if(name==PlayerCommand.Next || name==PlayerCommand.Previous){
+            FlowLog((name==PlayerCommand.Next?"nexttrack":"previoustrack")+" flow="+flowMode+" rows="+tracks.Length);
             var rows=SavedRows();
-            if(rows!=null && await StepSavedPlaylist(rows,name=="nexttrack"?1:-1))return;
+            if(rows!=null && await StepSavedPlaylist(rows,name==PlayerCommand.Next?1:-1))return;
         }
-        if(name=="toggle" && listing && !s.playing && s.duration<=0 && localAudio==null &&
+        if(name==PlayerCommand.Toggle && listing && !s.playing && s.duration<=0 && localAudio==null &&
             opening==null && playlist.SelectedIndex>=0 && playlist.SelectedIndex<tracks.Length){
             PlayRow(playlist.SelectedIndex);
             return;
         }
         try{
-            var result=await web.ExecuteScriptAsync("window.soundAmp && soundAmp('"+name+"',"+json.Serialize(value)+")");
-            if(result!="true"){
-                if(name!="hideQueue" && name!="queue")Hint("Команда недоступна на сайте");
-            }else if(name=="like" || name=="dislike" || name=="shuffle" || name=="repeat"){
+            if(!await provider.Send(name,value)){
+                if(name!=PlayerCommand.HideQueue && name!=PlayerCommand.ShowQueue)Hint("Команда недоступна на сайте");
+            }else if(name==PlayerCommand.Like || name==PlayerCommand.Dislike || name==PlayerCommand.Shuffle || name==PlayerCommand.Repeat){
                 Poll(this,EventArgs.Empty);
-                if(name=="shuffle" && listing)RefreshOrder();
+                if(name==PlayerCommand.Shuffle && listing)RefreshOrder();
             }
         }catch(InvalidOperationException){}
     }
@@ -247,8 +219,7 @@ partial class Player : DockWindow {
         busy=true;
         try{
             int revision=volumeRevision;
-            var raw=await web.ExecuteScriptAsync("window.soundAmp && soundAmp('state')");
-            var next=json.Deserialize<State>(raw);
+            var next=await provider.ReadState();
             if(IsDisposed || next==null)return;
             if(revision!=volumeRevision)next.volume=s.volume;
             else if(next.savedVolume>=0 && next.savedVolume<=1)audio.volume=next.savedVolume;
