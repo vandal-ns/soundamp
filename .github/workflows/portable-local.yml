@@ -37,7 +37,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libfontconfig1 libice6 libsm6 libx11-6 libxrandr2 libxi6 libgl1 libxext6 fonts-dejavu-core
       - name: Build, test and package
-        run: bash portable/build.sh --ui-check
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            bash portable/install-mac.sh --check-install
+          else
+            bash portable/build.sh --ui-check
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: SoundAmp-Local-${{ matrix.rid }}

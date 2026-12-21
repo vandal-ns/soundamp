@@ -25,10 +25,16 @@ if ! command -v dotnet >/dev/null || ! dotnet --list-sdks | grep -q '^10\.'; the
   export DOTNET_ROOT="$sdk"
   export PATH="$sdk:$PATH"
 fi
-bash build.sh
+apps="$HOME/Applications"
+if [[ "${1:-}" == --check-install ]]; then
+  apps=$(mktemp -d "$PWD/out-install.XXXXXXXX")
+  bash build.sh --ui-check
+else
+  bash build.sh
+fi
 source_app=$(cat "out/latest-osx-$arch.txt")
-dest="$HOME/Applications/SoundAmp Local.app"
-mkdir -p "$HOME/Applications"
+dest="$apps/SoundAmp Local.app"
+mkdir -p "$apps"
 if [[ -L "$dest" ]]; then echo "Путь назначения является ссылкой, установка остановлена."; exit 1; fi
 if [[ -e "$dest" ]]; then
   id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist")
@@ -36,11 +42,15 @@ if [[ -e "$dest" ]]; then
   if pgrep -f "$dest/Contents/MacOS/SoundAmp" >/dev/null; then
     echo "Закройте SoundAmp Local и повторите установку."; exit 1
   fi
-  previous=$(mktemp -d "$HOME/Applications/SoundAmp-backup.XXXXXXXX")
+  previous=$(mktemp -d "$apps/SoundAmp-backup.XXXXXXXX")
   mv "$dest" "$previous/"
   echo "Предыдущая версия сохранена в $previous"
 fi
 ditto "$source_app" "$dest"
 codesign --verify --deep --strict "$dest"
 echo "Установлено в $dest"
-open "$dest"
+if [[ "${1:-}" == --check-install ]]; then
+  "$dest/Contents/MacOS/SoundAmp" --audio-check
+else
+  open "$dest"
+fi

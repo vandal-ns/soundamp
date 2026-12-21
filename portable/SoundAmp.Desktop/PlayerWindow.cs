@@ -26,7 +26,9 @@ internal sealed partial class PlayerWindow : Deck
     readonly Slider seek = new() { Minimum = 0, Maximum = 1, Height = 23 };
     readonly ListBox list = new() { Background = Brushes.Black, BorderThickness = new Thickness(0) };
     readonly Button play, pin, shuffle, repeat, pl, eq, words;
-    readonly string profileFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+    readonly string profileFile = Path.Combine(OperatingSystem.IsMacOS()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support")
+        : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,Environment.SpecialFolderOption.Create),
         "SoundAmp-Portable", "local-v1.json");
     readonly Profile profile;
     readonly bool testing;
@@ -84,12 +86,12 @@ internal sealed partial class PlayerWindow : Deck
             DragDrop.SetAllowDrop(window,true);
             window.AddHandler(DragDrop.DragOverEvent, (_,e) =>
             {
-                e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
                 e.Handled = true;
             });
             window.AddHandler(DragDrop.DropEvent, async (_,e) =>
             {
-                var files = e.Data.GetFiles();
+                var files = e.DataTransfer.TryGetFiles();
                 if (files != null) await Import(Paths(files), false);
             });
         }

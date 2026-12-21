@@ -43,10 +43,13 @@ if [[ -f ../LICENSE ]]; then cp ../LICENSE "$resources/SoundAmp-LICENSE.txt"; fi
 cp NOTICE.md "$resources/"
 if [[ "$rid" == osx-* ]]; then
   plutil -lint "$app/Contents/Info.plist"
+  # Keep valid vendor signatures. Only local or altered binaries need ad-hoc signing.
   for binary in "$target"/*.dylib "$target/SoundAmp"; do
-    codesign --force --sign - "$binary"
+    if ! codesign --verify --strict "$binary" 2>/dev/null; then
+      codesign --force --timestamp=none --sign - "$binary"
+    fi
   done
-  codesign --force --sign - "$app"
+  codesign --force --timestamp=none --sign - "$app"
   codesign --verify --deep --strict "$app"
 fi
 "$target/SoundAmp" --audio-check
