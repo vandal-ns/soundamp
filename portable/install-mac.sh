@@ -33,14 +33,14 @@ else
   bash build.sh
 fi
 source_app=$(cat "out/latest-osx-$arch.txt")
-dest="$apps/SoundAmp Local.app"
+dest="$apps/SoundAmp.app"
 mkdir -p "$apps"
 if [[ -L "$dest" ]]; then echo "Путь назначения является ссылкой, установка остановлена."; exit 1; fi
 if [[ -e "$dest" ]]; then
   id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist")
-  if [[ "$id" != io.github.vandal-ns.soundamp.local ]]; then echo "Этот путь занят другим приложением."; exit 1; fi
+  if [[ "$id" != io.github.vandal-ns.soundamp ]]; then echo "Этот путь занят другим приложением."; exit 1; fi
   if pgrep -f "$dest/Contents/MacOS/SoundAmp" >/dev/null; then
-    echo "Закройте SoundAmp Local и повторите установку."; exit 1
+    echo "Закройте SoundAmp и повторите установку."; exit 1
   fi
   previous=$(mktemp -d "$apps/SoundAmp-backup.XXXXXXXX")
   mv "$dest" "$previous/"
@@ -50,7 +50,7 @@ ditto "$source_app" "$dest"
 codesign --verify --deep --strict "$dest"
 echo "Установлено в $dest"
 if [[ "${1:-}" == --check-install ]]; then
-  "$dest/Contents/MacOS/SoundAmp" --audio-check
+  "$dest/Contents/MacOS/SoundAmp" --output-check
 else
   open "$dest"
 fi

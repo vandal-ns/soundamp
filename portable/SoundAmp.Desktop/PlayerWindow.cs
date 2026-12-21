@@ -44,28 +44,37 @@ internal sealed partial class PlayerWindow : Deck
         profile = testing ? new Profile() : Profile.Read(profileFile);
         profile.Restore(player);
         pin = KeyButton("◆ PIN", () => SetPin(!Topmost), "Поверх окон");
-        play = KeyButton("▶", player.Toggle, "Играть / пауза", true);
-        repeat = KeyButton("REPEAT", () => { player.Repeat = (RepeatMode)(((int)player.Repeat+1)%3); Refresh(); });
-        shuffle = KeyButton("SHUFFLE", player.Shuffle);
+        play = KeyButton("▶", TogglePlay, "Играть / пауза", true);
+        repeat = KeyButton("REPEAT", () => Dispatch("repeat",()=> { player.Repeat = (RepeatMode)(((int)player.Repeat+1)%3); Refresh(); }));
+        shuffle = KeyButton("SHUFFLE", () => Dispatch("shuffle",player.Shuffle));
         pl = KeyButton("PL", () => Toggle(queue));
         words = KeyButton("СЛОВА", () => Toggle(lyrics));
         eq = KeyButton("EQ", () => Toggle(equalizer));
         panels = new() { [queue]=pl, [equalizer]=eq, [lyrics]=words };
         SetPin(profile.Pin);
-        var volume = new Slider { Minimum=0, Maximum=1, Value=player.Volume, Height=27 };
-        volume.ValueChanged += (_,_) => player.SetVolume(volume.Value);
+        volume = new Slider { Minimum=0, Maximum=1, Value=player.Volume, Height=27 };
+        volume.ValueChanged += (_,_) => {
+            player.SetVolume(volume.Value);
+            if (online) Web.Send("volume",volume.Value);
+        };
         seek.ValueChanged += (_,_) =>
         {
-            if (!syncing && player.Current is { } t) player.Seek(t.Duration*seek.Value);
+            if (syncing) return;
+            if (online) Web.Send("seek",seek.Value);
+            else if (player.Current is { } t) player.Seek(t.Duration*seek.Value);
         };
         var display = Row("101,*",
             Stack("*,18", time, Row("*,*", status, duration)), Stack("*,23", song, artist));
-        var transport = Row("*,*,*,*,*,*,1.4*", KeyButton("|◀", () => player.Step(-1), "Назад", true),
-            play, KeyButton("▶|", () => player.Step(1), "Далее", true), pl, eq, words, pin);
+        var transport = Row("*,*,*,*,*,*,1.4*", KeyButton("|◀", () => Dispatch("previoustrack",()=>player.Step(-1)), "Назад", true),
+            play, KeyButton("▶|", () => Dispatch("nexttrack",()=>player.Step(1)), "Далее", true), pl, eq, words, pin);
+        useFiles=KeyButton("ФАЙЛЫ",UseFiles,"Вернуться к локальной очереди");
+        openZvuk=KeyButton("ЗВУК ↗",ShowZvuk,"Открыть Звук и войти на сайте");
+        Lit(useFiles,true);
+        var files=Row("*,*,*", KeyButton("ОТКРЫТЬ", () => Pick(false,true), "Заменить очередь"),
+            KeyButton("+ ФАЙЛЫ", () => Pick(false,false)), KeyButton("+ ПАПКА", () => Pick(true,false)));
         SetBody(Stack("*,24,30,30,30", Well(display), seek, transport,
             Row("*,*,38,1.9*", shuffle, repeat, Text(" VOL", 11, Dim), volume),
-            Row("*,*,*", KeyButton("ОТКРЫТЬ", () => Pick(false,true), "Заменить очередь"),
-                KeyButton("+ ФАЙЛЫ", () => Pick(false,false)), KeyButton("+ ПАПКА", () => Pick(true,false)))));
+            OperatingSystem.IsMacOS() ? Row("70,78,*",useFiles,openZvuk,files) : files));
         SetupQueue();
         SetupEq();
         SetupLyrics();
@@ -105,11 +114,12 @@ internal sealed partial class PlayerWindow : Deck
             {
                 Toggle(equalizer); Toggle(lyrics);
                 player.Add(new[] { new Track("Test track.wav") }, false, false);
-                DispatcherTimer.RunOnce(() =>
+                DispatcherTimer.RunOnce(async () =>
                 {
                     if (!queue.IsVisible || !equalizer.IsVisible || !lyrics.IsVisible || list.ItemCount != 1)
                         throw new Exception("Panels or queue unavailable");
                     Console.WriteLine("OK Avalonia main, PL, EQ, lyrics");
+                    if (OperatingSystem.IsMacOS()) await TestWeb();
                     Close();
                 },TimeSpan.FromMilliseconds(750));
                 return;
@@ -125,6 +135,7 @@ internal sealed partial class PlayerWindow : Deck
             timer.Stop();
             lifetime.Cancel();
             if (!testing) Save();
+            if (online) Web.sa_web_close();
             player.Dispose();
         };
     }
@@ -192,7 +203,7 @@ internal sealed partial class PlayerWindow : Deck
         {
             int x = w.Position.X, y = w.Position.Y;
             if (w != this) { x-=Position.X; y-=Position.Y; }
-            profile.Panels[w.Id] = new PanelState(x,y,w.Width,w.FullHeight,w.IsVisible);
+            profile.Panels[w.Id] = new PanelState(x,y,w.Width,w.FullHeight,w.IsVisible || (online && visibleFiles.Contains(w)));
         }
         try { profile.Save(profileFile,player); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine(e.Message); }
@@ -228,6 +239,7 @@ internal sealed partial class PlayerWindow : Deck
             added = await Task.Run(()=>Library.Discover(paths,lifetime.Token));
             if (closing) return;
             if (added.Length == 0) { Hint("Нет файлов MP3, WAV или FLAC"); return; }
+            UseFiles();
             noticeUntil = 0;
             player.Add(added,replace);
             if (!queue.IsVisible) Toggle(queue);
@@ -296,7 +308,7 @@ internal sealed partial class PlayerWindow : Deck
     }
     void Shortcut(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space) player.Toggle();
+        if (e.Key == Key.Space) TogglePlay();
         else if ((e.KeyModifiers & (KeyModifiers.Meta|KeyModifiers.Control)) != 0)
         {
             if (e.Key == Key.O) Pick(false,true);
@@ -333,6 +345,7 @@ internal sealed partial class PlayerWindow : Deck
     }
     void PaintClock()
     {
+        if (online) { PaintWeb(); return; }
         var t = player.Current;
         double pos = player.Position;
         time.Text = Time(pos);

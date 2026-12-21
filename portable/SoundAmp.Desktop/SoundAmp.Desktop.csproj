@@ -9,6 +9,7 @@
     <NuGetAuditMode>direct</NuGetAuditMode>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="zvuk.js" LogicalName="zvuk.js" />
     <ProjectReference Include="../SoundAmp.Core/SoundAmp.Core.csproj" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.12" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.12" />

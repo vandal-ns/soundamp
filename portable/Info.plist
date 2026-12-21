@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>SoundAmp</string>
-  <key>CFBundleIdentifier</key><string>io.github.vandal-ns.soundamp.local</string>
-  <key>CFBundleName</key><string>SoundAmp Local</string>
-  <key>CFBundleDisplayName</key><string>SoundAmp Local</string>
+  <key>CFBundleIdentifier</key><string>io.github.vandal-ns.soundamp</string>
+  <key>CFBundleName</key><string>SoundAmp</string>
+  <key>CFBundleDisplayName</key><string>SoundAmp</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>

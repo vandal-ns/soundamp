@@ -22,7 +22,7 @@ for file in miniaudio.h LICENSE; do
 done
 stage=$(mktemp -d "$PWD/out/build.XXXXXXXX")
 if [[ "$rid" == osx-* ]]; then
-  app="$stage/SoundAmp Local.app"
+  app="$stage/SoundAmp.app"
   target="$app/Contents/MacOS"
   resources="$app/Contents/Resources"
   mkdir -p "$target" "$resources"
@@ -30,6 +30,8 @@ if [[ "$rid" == osx-* ]]; then
   lib=libsoundamp_audio.dylib
   cc -std=c11 -O2 -fvisibility=hidden -I"$cache" -dynamiclib native/audio.c -o "$stage/$lib" \
     -framework CoreAudio -framework AudioToolbox -framework CoreFoundation -lpthread -lm
+  clang -fobjc-arc -fvisibility=hidden -dynamiclib native/zvuk.m -o "$target/libsoundamp_web.dylib" \
+    -framework AppKit -framework WebKit
 else
   target="$stage/SoundAmp"
   resources="$target"
@@ -76,7 +78,7 @@ if [[ "${1:-}" == --ui-check ]]; then
   fi
 fi
 if [[ "$rid" == osx-* ]]; then
-  artifact="$PWD/out/SoundAmp-Local-$rid.zip"
+  artifact="$PWD/out/SoundAmp-$rid.zip"
   ditto -c -k --keepParent "$app" "$stage/mac.zip"
   mv -f "$stage/mac.zip" "$artifact"
 else

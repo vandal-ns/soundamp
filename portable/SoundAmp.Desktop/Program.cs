@@ -11,6 +11,7 @@ public partial class App : Application
     public static int Main(string[] args)
     {
         if (args is ["--audio-check"]) { Output.SelfTest(); return 0; }
+        if (args is ["--output-check"]) { Output.SelfTest(true); return 0; }
         return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
             .StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
     }

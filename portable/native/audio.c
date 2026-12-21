@@ -84,8 +84,9 @@ API void sa_close(player* p)
     free(p);
 }
 
-API player* sa_open(const char* path,int offline)
+API player* sa_open(const char* path,int offline,int* output_error)
 {
+    *output_error=0;
     player* p = calloc(1,sizeof(*p));
     if (!p) return NULL;
     atomic_init(&p->gain,1.0f);
@@ -104,7 +105,14 @@ API player* sa_open(const char* path,int offline)
         dc.sampleRate = RATE;
         dc.pUserData = p;
         dc.dataCallback = callback;
-        if (ma_device_init(NULL,&dc,&p->device)!=MA_SUCCESS) { sa_close(p); return NULL; }
+#ifdef __APPLE__
+        // A null backend would run the clock without delivering audio to the Mac.
+        const ma_backend backend = ma_backend_coreaudio;
+        ma_result rc = ma_device_init_ex(&backend,1,NULL,&dc,&p->device);
+#else
+        ma_result rc = ma_device_init(NULL,&dc,&p->device);
+#endif
+        if (rc!=MA_SUCCESS) { *output_error=rc; sa_close(p); return NULL; }
         p->live = 1;
     }
     return p;

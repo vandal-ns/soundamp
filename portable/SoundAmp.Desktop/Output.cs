@@ -6,7 +6,7 @@ namespace SoundAmp.Desktop;
 internal sealed class Output : IAudioOutput
 {
     const string Lib = "soundamp_audio";
-    [DllImport(Lib)] static extern IntPtr sa_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int offline);
+    [DllImport(Lib)] static extern IntPtr sa_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int offline, out int deviceError);
     [DllImport(Lib)] static extern void sa_close(IntPtr p);
     [DllImport(Lib)] static extern int sa_play(IntPtr p);
     [DllImport(Lib)] static extern void sa_pause(IntPtr p);
@@ -23,7 +23,12 @@ internal sealed class Output : IAudioOutput
     public double Position => handle == IntPtr.Zero ? 0 : sa_position(handle);
     public bool Ended => handle != IntPtr.Zero && sa_state(handle) == 1;
     public bool Failed => handle != IntPtr.Zero && sa_state(handle) < 0;
-    public bool Play() => handle != IntPtr.Zero && sa_play(handle) != 0;
+    public bool DeviceUnavailable { get; private set; }
+    public bool Play()
+    {
+        DeviceUnavailable = handle == IntPtr.Zero || sa_play(handle) == 0;
+        return !DeviceUnavailable;
+    }
     public void Pause() { if (handle != IntPtr.Zero) sa_pause(handle); }
     public bool Seek(double seconds) => handle != IntPtr.Zero && sa_seek(handle, seconds) != 0;
     public void Configure(double volume, Equalizer eq)
@@ -33,7 +38,8 @@ internal sealed class Output : IAudioOutput
     public bool Open(string path)
     {
         Close();
-        handle = sa_open(path, 0);
+        handle = sa_open(path, 0, out int error);
+        DeviceUnavailable = error != 0;
         return handle != IntPtr.Zero;
     }
     public void Close()
@@ -43,7 +49,7 @@ internal sealed class Output : IAudioOutput
     }
     public void Dispose() => Close();
 
-    internal static void SelfTest()
+    internal static void SelfTest(bool checkDevice=false)
     {
         string path = Path.Combine(Path.GetTempPath(), $"Музыка-{Guid.NewGuid():N}.wav");
         try
@@ -55,7 +61,7 @@ internal sealed class Output : IAudioOutput
                 w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(96000);
                 for (int i=0; i<48000; ++i) w.Write((short)(8192 * Math.Sin(i * Math.PI / 24)));
             }
-            using var o = new Output { handle = sa_open(path, 1) };
+            using var o = new Output { handle = sa_open(path, 1, out _) };
             if (o.Duration != 1) throw new Exception("WAV decode");
             var eq = new Equalizer();
             eq.Levels[6] = -12;
@@ -68,6 +74,19 @@ internal sealed class Output : IAudioOutput
             sa_probe(o.handle); sa_probe(o.handle); sa_probe(o.handle);
             if (!o.Ended || o.Failed) throw new Exception("end of stream");
             Console.WriteLine("OK native WAV decode, EQ, seek, EOF");
+            if (checkDevice)
+            {
+                if (!o.Open(path) && o.DeviceUnavailable)
+                {
+                    Console.WriteLine("SKIP physical output unavailable on runner");
+                    return;
+                }
+                o.Configure(0,eq);
+                if (!o.Play() || !SpinWait.SpinUntil(()=>o.Position>.08,4000))
+                    throw new Exception("CoreAudio callback not advancing");
+                o.Pause();
+                Console.WriteLine("OK CoreAudio playback callback (muted)");
+            }
         }
         finally { File.Delete(path); }
     }

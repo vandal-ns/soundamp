@@ -53,6 +53,7 @@ public interface IAudioOutput : IDisposable
     double Position { get; }
     bool Ended { get; }
     bool Failed { get; }
+    bool DeviceUnavailable => false;
 }
 
 public sealed class Playback(IAudioOutput output) : IDisposable
@@ -172,6 +173,11 @@ public sealed class Playback(IAudioOutput output) : IDisposable
                     break;
                 }
                 output.Close();
+            }
+            if (output.DeviceUnavailable)
+            {
+                Notice?.Invoke("Проверьте устройство вывода звука");
+                break;
             }
             Notice?.Invoke("Не удалось открыть " + next.Name);
             errors++;

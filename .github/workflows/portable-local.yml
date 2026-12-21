@@ -1,4 +1,4 @@
-name: SoundAmp Local · Avalonia alpha
+name: SoundAmp · Avalonia alpha
 on:
   workflow_dispatch:
   push:
@@ -16,10 +16,12 @@ jobs:
         include:
           - os: macos-26
             rid: osx-arm64
+            package: SoundAmp-osx-arm64
           - os: ubuntu-24.04
             rid: linux-x64
+            package: SoundAmp-Local-linux-x64
     runs-on: ${{ matrix.os }}
-    name: SoundAmp Local · ${{ matrix.rid }}
+    name: SoundAmp · ${{ matrix.rid }}
     timeout-minutes: 18
     steps:
       - name: Fetch the exact source archive for this commit
@@ -45,8 +47,8 @@ jobs:
           fi
       - uses: actions/upload-artifact@v6
         with:
-          name: SoundAmp-Local-${{ matrix.rid }}
-          path: portable/out/SoundAmp-Local-${{ matrix.rid }}.*
+          name: ${{ matrix.package }}
+          path: portable/out/${{ matrix.package }}.*
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
