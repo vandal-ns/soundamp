@@ -1,0 +1,70 @@
+name: Publish SoundAmp v0.3.0-alpha.1 for macOS and Linux
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-portable.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'vandal-ns/soundamp' && github.event.before == '8130d0bc7231f0267814dd5b05e3e5f6113f775fe7ad3b9c1d2171671181da2a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: '8130d0bc7231f0267814dd5b05e3e5f6113f775fe7ad3b9c1d2171671181da2a'
+      RUN_ID: '50918561338'
+      TAG: v0.3.0-alpha.1
+    steps:
+      - name: Verify the tested packages, publish the alpha and verify public downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg head "$SOURCE_SHA" \
+            '.head_sha == $head and .head_branch == "main" and .conclusion == "success" and .event == "push"'
+          mkdir release
+          cd release
+          for package in SoundAmp-osx-arm64 SoundAmp-Local-linux-x64; do
+            gh run download "$RUN_ID" --name "$package" --dir .
+          done
+          mac='SoundAmp-osx-arm64.zip'
+          linux='SoundAmp-Local-linux-x64.tar.gz'
+          for f in "$mac" "$linux"; do
+            [[ -f "$f" && ! -L "$f" ]]
+            sha256sum -- "$f" | cmp - "$f.sha256"
+          done
+          unzip -tq "$mac"
+          unzip -Z1 "$mac" > mac.txt
+          grep -Fx 'SoundAmp.app/Contents/MacOS/SoundAmp' mac.txt
+          grep -Fx 'SoundAmp.app/Contents/MacOS/libsoundamp_audio.dylib' mac.txt
+          grep -Fx 'SoundAmp.app/Contents/MacOS/libsoundamp_web.dylib' mac.txt
+          tar -tzf "$linux" > linux.txt
+          grep -Fx 'SoundAmp/SoundAmp' linux.txt
+          grep -Fx 'SoundAmp/libsoundamp_audio.so' linux.txt
+          sha256sum "$mac" "$linux" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cat > notes.md <<'END'
+          **SoundAmp для macOS на Apple Silicon и SoundAmp Local для Linux x64.** Альфа-версия, готовые приложения включают .NET.
+
+          * **Mac** — распакуйте `SoundAmp-osx-arm64.zip` и перенесите `SoundAmp.app` в «Программы». Для входа в Звук нажмите **ЗВУК ↗** и выберите музыку на сайте. Крестик скрывает окно сайта. **ФАЙЛЫ** завершает веб-воспроизведение и возвращает локальную очередь. Предыдущий `SoundAmp Local.app` не содержит Звука и устанавливается отдельно. Закройте его до запуска новой версии.
+          * **Linux x64** — распакуйте `SoundAmp-Local-linux-x64.tar.gz` и запустите `./SoundAmp/SoundAmp`. В этой сборке доступна локальная музыка.
+          * **Обе платформы** — локальные MP3, FLAC и WAV, очередь, пресеты EQ, повтор и перемешивание, синхронные тексты из соседних файлов LRC с переходом по слову.
+
+          Поддержка Звука на Mac экспериментальная. Доступность записи зависит от аккаунта и региона. Для плейлистов и «Моего потока» используйте полное окно Звука. Мини-плеер управляет командами, доступными на странице. Окна PL, EQ и «Слова» работают с локальными файлами. Автоматический тест WebKit использует тестовую страницу без входа в аккаунт.
+
+          У приложения для Mac локальная подпись ad hoc, без нотарификации Apple. При необходимости [соберите из исходников](https://github.com/vandal-ns/soundamp/tree/main/portable).
+
+          [Инструкция и проверка](https://github.com/vandal-ns/soundamp/blob/main/portable/README.md) · [Скачать версию для Windows](https://github.com/vandal-ns/soundamp/releases/tag/v0.2.0-alpha.1)
+          END
+          gh release create "$TAG" "$mac" "$linux" SHA256SUMS.txt --target "$SOURCE_SHA" \
+            --title "SoundAmp v0.3.0-alpha.1 · macOS и Linux" --prerelease --notes-file notes.md
+          gh release view "$TAG" --json isDraft,isPrerelease,assets,url \
+            --jq '{url,isDraft,isPrerelease,assets:[.assets[].name]}'
+          mkdir check
+          for f in "$mac" "$linux" SHA256SUMS.txt; do
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GH_REPO/releases/download/$TAG/$f" -o "check/$f"
+            cmp "$f" "check/$f"
+          done
+          (cd check && sha256sum --check SHA256SUMS.txt)
