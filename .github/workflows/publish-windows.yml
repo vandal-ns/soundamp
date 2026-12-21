@@ -7,8 +7,8 @@ permissions:
   contents: write
 jobs:
   publish:
-    # Only the release commit directly following the verified builds can publish.
-    if: github.repository == 'vandal-ns/soundamp' && github.event.before == '7105b2ab4f00990f8d8952a87b3cdd2457452d0242745085199d320d713847fe'
+    # Only the release commit immediately following the release notes can publish.
+    if: github.repository == 'vandal-ns/soundamp' && github.event.before == 'd5bd9ee9b9e82dcce2d69cc183b5dbb394522868e00045890460fb9a73e96431'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -20,9 +20,16 @@ jobs:
         run: |
           set -euo pipefail
           files=(SoundAmp.exe SoundAmp.Zvuk.exe SoundAmp.Yandex.exe SHA256SUMS.txt)
-          for file in "${files[@]}"; do
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/downloads/windows-x64/$file?ref=$GITHUB_SHA" > "$file"
-          done
+          # Read immutable blobs directly to disk, without CLI text conversion.
+          fetch_blob() {
+            curl --fail --silent --show-error --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' \
+              "$GITHUB_API_URL/repos/$GH_REPO/git/blobs/$1" --output "$2"
+          }
+          fetch_blob 03b9618143c6049b5c224f6a6cf50b3f987ea6b905bef9a661271a74474b9e1a SHA256SUMS.txt
+          fetch_blob c7c257df906bb28a2629e45499fcd877e37e1cd5ca2f23764908895ec1a243d9 SoundAmp.exe
+          fetch_blob 20e3d20fcc92c6f61f6092c016c1f4b6d54a280b42b42dca44a440a6a50db048 SoundAmp.Yandex.exe
+          fetch_blob bbd74d7ab52f6830e3ea97471c60ae38d0497b63ccb9827776ba81b988024f4c SoundAmp.Zvuk.exe
           echo '90a3de4db7e17f81486d221f111650fa29336f874838c077c613aad70c610169  SHA256SUMS.txt' | sha256sum --check
           sha256sum --check --strict SHA256SUMS.txt
           cat > notes.md <<'END'
