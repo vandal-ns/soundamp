@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundAmp · Архитектура плеера</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101320;--panel:#1a2031;--edge:#37425b;--text:#f2f5fc;--soft:#bfcbdf;--lime:#a6f898;--blue:#8fd7ff;--violet:#c8b3ff}
+body{background:var(--bg);color:var(--text);font:16px/1.48 "Segoe UI",sans-serif;margin:0}
+main{max-width:1120px;margin:auto;padding:32px 26px 52px}
+header{display:flex;align-items:center;gap:18px;color:var(--lime);font:700 14px Consolas,monospace;letter-spacing:3px}
+header:after{content:"";flex:1;height:9px;background:repeating-linear-gradient(#566680 0 1px,transparent 1px 4px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,40px);margin:14px 0 6px;line-height:1.15;letter-spacing:-.7px}
+h2{font-size:23px;margin:32px 0 10px}h3{font-size:17px}
+p,td{color:var(--soft)}strong,b{color:var(--text)}
+.intro{max-width:860px;font-size:17px}
+.options{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+button,select{font:inherit;cursor:pointer;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:7px;padding:8px 13px}
+button[aria-pressed=true]{color:#102114;background:var(--lime);border-color:var(--lime);font-weight:600}
+button:hover:enabled,select:hover{border-color:var(--lime)}:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.box{background:var(--panel);padding:16px 18px;border:1px solid var(--edge);border-radius:10px}
+.box p{margin-top:5px;font-size:15px}
+.label{font:600 13px/1.5 Consolas,monospace;letter-spacing:1px;text-transform:uppercase;display:block;margin-bottom:5px;color:var(--blue)}
+.source{border-left:4px solid var(--violet)}.source .label{color:var(--violet)}
+.session{border-left:4px solid var(--lime)}.session .label{color:var(--lime)}
+.flow{display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;color:var(--soft);padding:7px 0;text-align:center}
+.flow b{color:var(--blue);font-size:19px}
+.columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}
+.screen{background:#070c12;border:1px solid var(--edge);border-radius:7px;padding:14px;font-family:Consolas,monospace}
+#example{min-height:60px;margin:8px 0;color:var(--soft);font-size:19px}
+#example button{background:transparent;color:inherit;border:0;padding:3px 4px}
+@supports (background-clip:text){#example button{background:linear-gradient(to right,var(--lime) var(--fill),var(--soft) var(--fill));background-clip:text;color:transparent}}
+#example button:enabled:hover{text-decoration:underline}
+#example button:disabled{cursor:default}
+#feedback{font-size:14px;color:var(--blue)}
+label{display:block;color:var(--soft);margin:8px 0}select{width:100%;margin-top:6px;max-width:100%}
+input{width:100%;accent-color:var(--lime)}
+.note{font-size:14px;color:var(--soft);margin:8px 0}
+code{font:15px Consolas,monospace;color:var(--blue);overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--edge)}th{color:var(--blue)}td:first-child{width:29%;color:var(--text)}
+footer{margin-top:26px;border-top:1px solid var(--edge);padding-top:14px;font-size:14px;color:var(--soft)}
+@media(max-width:740px){main{padding:21px 14px}.grid,.columns{grid-template-columns:1fr;gap:8px}.box{padding:13px}td,th{padding:7px 4px;overflow-wrap:anywhere}table{table-layout:fixed}th:first-child{width:34%}}
+@media print{*{color:black!important;background:white!important}main{padding:0}h2,.box,tr{break-inside:avoid}button[aria-pressed=false]{display:none}}
+</style>
+<main>
+<header>SOUNDAMP / ПРОЕКТ</header>
+<h1>Лёгкий плеер для трёх платформ</h1>
+<p class="intro">Одно приложение без обязательной базы данных, собственного сервера и контейнеров. Ядро управляет сеансом, очередью и синхронизацией текста. Окна, вход через браузер и вывод звука зависят от ОС.</p>
+<div class="grid" style="margin-top:16px">
+  <div class="box session"><span class="label">Бета · x64</span><h3>Windows</h3><p>Windows Forms для окон, WebView2 для сайта и AudioGraph для локального воспроизведения.</p></div>
+  <div class="box"><span class="label">В планах</span><h3>Linux</h3><p>Предстоит выбрать реализацию окон, браузерного входа и аудиовыхода и проверить их вместе.</p></div>
+  <div class="box"><span class="label">В планах</span><h3>macOS</h3><p>Предстоит проверить вход, вывод звука и поведение мини-плеера. Технологии пока не выбраны.</p></div>
+</div>
+<div class="flow"><b>↕</b> Каждая версия использует свою реализацию функций ОС</div>
+<div class="box"><span class="label">Общее ядро</span><strong>Один активный плеер · очередь · синхронизация текста</strong>
+<p>Адаптер источника сообщает, как запускать музыку и какие функции доступны. Активный плеер передаёт позицию для подсветки. Логику очереди и текста можно проверять без окон, браузера и звукового устройства.</p></div>
+<h2>Путь от источника до окна «Слова»</h2>
+<p>Выберите сценарий. Схема моделирует поведение плеера без сети и звука. Яндекс Музыка, VK Музыка и радио пока в планах.</p>
+<div class="options" role="group" aria-label="Сценарии" id="cases">
+  <button aria-pressed="true" data-case="saved">Звук · плейлист</button>
+  <button aria-pressed="false" data-case="flow">Звук · Мой поток</button>
+  <button aria-pressed="false" data-case="other">Новый сервис · пример</button>
+  <button aria-pressed="false" data-case="radio">Радио · прямой эфир</button>
+</div>
+<div class="box source">
+  <span class="label">01 / Адаптер источника</span>
+  <h3 id="provider"></h3><p id="adapter"></p>
+</div>
+<div class="flow"><b>↓</b> Идентификатор записи, способ запуска и доступные функции</div>
+<div class="box session">
+  <span class="label">02 / Управление воспроизведением</span>
+  <h3 id="session"></h3>
+  <p>Просмотр коллекции другого сервиса не переключает музыку. При запуске новой записи контроллер отменяет старые запросы и останавливает прежний вывод до начала нового.</p>
+</div>
+<div class="flow"><b>↓</b> Команды сеанса <b>↑</b> Состояние, позиция и события</div>
+<div class="grid">
+  <div class="box"><span class="label">03A / Очередь</span><h3 id="queue"></h3><p id="next"></p></div>
+  <div class="box"><span class="label">03B / Звук</span><h3 id="engine"></h3><p id="eq"></p></div>
+  <div class="box"><span class="label">03C / Текст</span><h3 id="lyrics"></h3><p id="action"></p></div>
+</div>
+<div class="flow"><b>↓</b> Состояние для окон PL, EQ и «Слова» <b>↑</b> Действия пользователя</div>
+<div class="columns">
+  <div class="box">
+    <span class="label">04 / Проверка возможностей</span>
+    <label>Что вернул адаптер
+      <select id="format">
+        <option value="words">Метки слов</option><option value="lines">Метки строк</option>
+        <option value="plain">Обычный текст</option><option value="missing">У трека нет текста</option>
+        <option value="failed">Ошибка запроса</option><option value="off">Источник не отдаёт тексты</option>
+      </select>
+    </label>
+    <label><input id="seek" type="checkbox" style="width:auto"> Сеанс разрешает перемотку</label>
+    <p class="note">Значения иллюстративные. Форматы данных новых сервисов ещё предстоит проверить.</p>
+  </div>
+  <div class="screen">
+    <span class="label">С Л О В А · демонстрация</span>
+    <div id="example"></div>
+    <label for="clock" id="time">Позиция</label>
+    <input id="clock" type="range" min="0" max="12" value="4" step="0.1" aria-label="Смоделировать ход времени">
+    <div id="feedback" aria-live="polite"></div>
+  </div>
+</div>
+<h2>Из чего состоит клиент</h2>
+<div class="box"><span class="label">Интерфейс</span><strong>Мини-плеер · Полное окно · PL · Плейлисты · Слова · EQ</strong>
+<p>Окна показывают одно состояние сеанса. Выбор сервиса для просмотра каталога хранится отдельно от активного источника звука.</p></div>
+<div class="flow"><b>↕</b> Команды и события</div>
+<div class="grid">
+  <div class="box"><h3>Каталог и коллекция</h3><p>Просмотр, поиск, оценки и плейлисты. Оценка адресуется источнику и конкретному треку.</p></div>
+  <div class="box session"><h3>Сеанс и очередь</h3><p>Запуск, смена потока, пауза, переходы и позиция. За каждый переход отвечает один владелец очереди.</p></div>
+  <div class="box"><h3>Движок текста</h3><p>Сопоставляет метки с позицией, считает заливку и время клика. За шрифт, переносы, прокрутку и отрисовку отвечает окно.</p></div>
+</div>
+<div class="flow"><b>↕</b> Общие контракты</div>
+<div class="columns">
+  <div class="box source"><span class="label">Источники</span><h3>Адаптеры сервисов</h3>
+  <p><b>Сейчас</b> — Звук. <b>Далее</b> — Яндекс Музыка, VK Музыка, интернет-радио. <b>Позже</b> — локальные файлы и YouTube Music.</p>
+  <p>Адаптер знает формат ID, способ входа, API и события своего сервиса. Вход, поиск, коллекция, рекомендации и тексты подключаются по отдельности.</p></div>
+  <div class="box"><span class="label">Воспроизведение</span><h3>Локальный или встроенный плеер</h3>
+  <p>Адаптер сообщает, как запускать запись. Контроллер передаёт команды одному активному плееру. EQ применяется в этом же тракте, когда доступна обработка.</p>
+  <p>Плеер сообщает позицию, длительность, возможность перемотки, доступное качество и состояние обработки.</p></div>
+</div>
+<h2>Где хранятся данные</h2>
+<div class="columns">
+  <div class="box"><span class="label">В памяти</span><h3>Очередь и текст песни</h3><p>Позиция и метки относятся к текущей записи. При смене трека старый текст исчезает, а запоздалый ответ игнорируется.</p></div>
+  <div class="box"><span class="label">JSON</span><h3>Настройки на устройстве</h3><p>Окна, громкость, EQ и выбранный плейлист. На Windows используется <code>windows-v1.json</code>. Для избранных радиостанций хватит списка в JSON.</p></div>
+  <div class="box"><span class="label">Профиль браузера</span><h3>Вход в сервис</h3><p>Для каждого сервиса предусматриваем отдельный профиль. Данные входа остаются за пределами файла настроек.</p></div>
+  <div class="box"><span class="label">У сервиса</span><h3>Коллекция и оценки</h3><p>Плейлисты и оценки хранятся у музыкального сервиса. При открытии нужного раздела адаптер запрашивает его содержимое.</p></div>
+</div>
+<p class="note">Для этой схемы не нужны SQLite, сервер синхронизации или локальная копия всей коллекции.</p>
+<h2>Правила обмена данными</h2>
+<table>
+<thead><tr><th>Объект</th><th>Назначение</th></tr></thead>
+<tbody>
+<tr><td><code>TrackRef</code></td><td>Источник и непрозрачный для ядра ID записи. Строка «42» у Звука и «42» у другого сервиса обозначают разные записи.</td></tr>
+<tr><td><code>QueueEntryId</code></td><td>Отдельный ID каждого вхождения в очередь. Две копии одной песни сохраняют свои позиции даже после перемешивания.</td></tr>
+<tr><td><code>SessionId + Revision</code></td><td>Смена сеанса или трека, в том числе внутри потока, делает предыдущие ответы неактуальными. При повторном запросе текста учитывается также номер запроса.</td></tr>
+<tr><td><code>LyricsDocument</code></td><td>Текст и необязательные метки строк и слов. Адаптер преобразует формат сервиса, общие парсеры LRC можно использовать повторно. Пустой результат, неподдерживаемая функция и ошибка различаются.</td></tr>
+<tr><td><code>Seek(time)</code></td><td>Окно передаёт место клика движку текста. Движок находит точную метку. Контроллер сверяет сеанс и возможность перехода, затем отправляет команду активному плееру. Позиция обновляется по его ответу.</td></tr>
+</tbody></table>
+<h2>Как перейти от текущей реализации</h2>
+<p><b>1.</b> Вынести условие о числовом ID из <code>Extras.cs</code> в адаптер Звука рядом с запросами <code>catalog.js</code>. Сохранить защиту от устаревших ответов.</p>
+<p><b>2.</b> Выделить из <code>Karaoke.cs</code> модель документа и работу с метками. На Windows оставить отрисовку в WinForms. Проверить клик при метках слов, строк и без меток.</p>
+<p><b>3.</b> Разделить маршрутизацию команд в <code>Player.cs</code>, <code>PlaybackQueue.cs</code> и <code>AudioPlayback.cs</code>. Проверить переход от плейлиста к потоку, быстрые переключения и дубли песен.</p>
+<p><b>4.</b> Подключить тестовый источник с нечисловыми ID и без текстов. Проверить, что старая лирика исчезает, а воспроизведение продолжается. Затем подключать новые сервисы.</p>
+<footer>Архитектурное предложение для SoundAmp. Демонстрация работает локально, без авторизации, обращений к сервисам и изменений настроек плеера.</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const scenarios={
+ saved:['Звук · сохранённый плейлист','Коллекция, список композиций, источник аудио и отдельный запрос текста по ID трека.','Запись с известной длительностью','Порядок SoundAmp','Переходы и SHUFFLE следуют списку в PL. Повторяющиеся песни остаются в очереди.','Windows AudioGraph','Локальный EQ. Позицию и длительность даёт звуковой движок.','words',true],
+ flow:['Звук · Мой поток','Звук выбирает следующую песню. Текст запрашивается отдельно, когда известен ID текущего трека.','Рекомендации с очередью сервиса','Порядок Звука','PL отражает доступную часть очереди. Только Звук продолжает воспроизведение при окончании песни.','Плеер сайта в WebView2','Web Audio обрабатывает текущий звук, если браузер разрешает. Позиция берётся с сайта.','lines',true],
+ other:['Будущий адаптер · условная запись','Пример интеграции с другим сервисом. Здесь он отдаёт обычный текст и управляет воспроизведением сам.','Проверка возможностей новой интеграции','Очередь сервиса','Команды доступны в пределах возможностей сеанса. Кнопки обновляются после смены трека.','Плеер сервиса','Позиция приходит от сервиса. Возможность подключения EQ проверяется отдельно.','plain',true],
+ radio:['Радио · пример прямого эфира','Каталог станций, адрес эфира и метаданные при наличии. Название песни в эфире само по себе не даёт её временных меток.','Прямой эфир без архива','Список станций','«Назад» и «Далее» меняют станцию. Смена названия композиции сама по себе не переключает станцию.','Плеер прямого эфира','Вместо длительности показан статус эфира. При потере связи возможна повторная попытка подключения.','off',false]
+};
+let active;
+const formats={
+ words:['Слова с метками','Подсветка по меткам слов.','Нажмите на слово для перехода к его метке.'],
+ lines:['Строки с метками','Заливка внутри строки приблизительная.','Нажатие на любое слово вернёт к началу строки.'],
+ plain:['Обычный текст','Текст можно читать и прокручивать.','Без меток переход по слову недоступен.'],
+ missing:['Текста нет','У этой записи нет текста.','Музыка продолжает играть.'],
+ failed:['Не удалось загрузить','Запрос завершился ошибкой.','Можно повторить запрос без перезапуска песни.'],
+ off:['Функция недоступна','Источник не поддерживает тексты.','Запрос не отправляется. Предыдущий текст очищается.']
+};
+function choose(key){
+ active=key;
+ const data=scenarios[key];
+ document.querySelectorAll('[data-case]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.case===key)));
+ ['provider','adapter','session','queue','next','engine','eq'].forEach((id,i)=>el(id).textContent=data[i]);
+ el('format').value=data[7]; el('seek').checked=data[8];
+ for(const id of ['format','clock','seek'])el(id).disabled=key==='radio';
+ el('clock').value=4;draw();
+}
+function updateClock(){
+ const t=Number(el('clock').value);
+ el('time').textContent=active==='radio'?'В эфире':'Ход времени в примере · '+t.toFixed(1)+' с';
+ document.querySelectorAll('#example button').forEach(b=>{
+   const fraction=(t-Number(b.dataset.at))/Number(b.dataset.duration);
+   b.style.setProperty('--fill',Math.max(0,Math.min(1,fraction))*100+'%');
+ });
+}
+function draw(){
+ const mode=el('format').value, [title,detail,hint]=formats[mode];
+ const timed=mode==='words'||mode==='lines', canSeek=el('seek').checked;
+ el('lyrics').textContent=title;el('action').textContent=detail;
+ el('feedback').textContent=timed&&!canSeek?'Подсветка работает. Плеер запретил перемотку.':hint;
+ const area=el('example');area.replaceChildren();
+ if(timed){
+   ['Снова звучит музыка','Город зажигает огни'].forEach((line,i)=>{
+     const row=document.createElement('div');let offset=0;
+     line.split(' ').forEach((word,j)=>{
+       const b=document.createElement('button');
+       const at=i*6+[0,1.5,4][j], target=mode==='words'?at:i*6;
+       b.textContent=word;b.disabled=!canSeek;
+       b.dataset.at=mode==='words'?at:i*6+6*offset/line.length;
+       b.dataset.duration=mode==='words'?[1.5,2.5,2][j]:6*word.length/line.length;
+       offset+=word.length+1;
+       b.onclick=()=>{el('clock').value=target;updateClock();el('feedback').textContent='Переход к '+target+' с · '+(mode==='words'?'метка слова':'начало строки')};
+       row.append(b);
+     });area.append(row);
+   });
+ }else{
+   area.style.whiteSpace='pre-line';
+   area.textContent=mode==='plain'?'Снова звучит музыка\nГород зажигает огни':title;
+ }
+ updateClock();
+}
+document.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>choose(b.dataset.case));
+el('format').onchange=el('seek').onchange=draw;
+el('clock').oninput=updateClock;
+choose('saved');
+</script>
+</html>

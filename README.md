@@ -1,10 +1,10 @@
-# SoundAmp для Windows x64
+# SoundAmp
 
-SoundAmp — настольный плеер с компактной панелью в стиле классического Winamp. Очередь, плейлисты, текст песни и эквалайзер открываются в отдельных окнах. Приложение написано на C# и Windows Forms.
+SoundAmp — лёгкий настольный плеер с компактной панелью в стиле классического Winamp. Очередь, плейлисты, текст песни и эквалайзер открываются в отдельных окнах. Сейчас доступна бета для **Windows x64** на C# и Windows Forms. Версии для **Linux** и **macOS** в планах.
 
 **[Скачать SoundAmp.API.exe для Windows x64](https://github.com/vandal-ns/soundamp/releases/download/v0.1.0-beta.1/SoundAmp.API.exe)** · [Бета-версия v0.1.0-beta.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.1.0-beta.1)
 
-**[Дорожная карта SoundAmp](ROADMAP.md)** · [Известные ограничения](docs/KNOWN_ISSUES.md) · [Предложить идею](https://github.com/vandal-ns/soundamp/issues/new)
+**[Архитектура плеера](docs/ARCHITECTURE.md)** · [Дорожная карта](ROADMAP.md) · [Известные ограничения](docs/KNOWN_ISSUES.md) · [Предложить идею](https://github.com/vandal-ns/soundamp/issues/new)
 
 Сейчас доступен один источник — [Звук](https://zvuk.com/). Интеграция неофициальная. В планах Яндекс Музыка, VK Музыка, YouTube Music, воспроизведение локальных файлов и интернет-радио.
 
