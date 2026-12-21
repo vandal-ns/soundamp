@@ -68,3 +68,4 @@ fi
 (cd out && shasum -a 256 "$(basename "$artifact")" > "$(basename "$artifact").sha256")
 echo "Ready $artifact"
 echo "Local app $target/SoundAmp"
+if [[ "$rid" == osx-* ]]; then printf '%s\n' "$app" > "out/latest-$rid.txt"; fi
