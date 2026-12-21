@@ -2,7 +2,7 @@
 
 [Главная](../README.md) · [План развития](../ROADMAP.md) · [Проверка](TESTING.md)
 
-Документ относится к [сборкам Windows x64 из main](https://github.com/vandal-ns/soundamp/tree/main/downloads/windows-x64). В [релизе v0.1.0-beta.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.1.0-beta.1) доступен только Звук.
+Документ относится к [альфа-версии v0.2.0-alpha.1 для Windows x64](https://github.com/vandal-ns/soundamp/releases/tag/v0.2.0-alpha.1). В [релизе v0.1.0-beta.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.1.0-beta.1) доступен только Звук.
 
 ## Яндекс Музыка · экспериментальная поддержка
 

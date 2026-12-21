@@ -8,7 +8,7 @@
 
 ## Проверка готовой сборки
 
-Скачайте нужный EXE и `SHA256SUMS.txt` из [папки сборок Windows](https://github.com/vandal-ns/soundamp/tree/main/downloads/windows-x64) в одну папку. Откройте в ней PowerShell. Чтобы сверить общую сборку, выполните команды ниже. Для отдельной версии замените имя файла в первой строке.
+Скачайте нужный EXE и `SHA256SUMS.txt` из [релиза v0.2.0-alpha.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.2.0-alpha.1) в одну папку. Если тестируете [сборку из main](https://github.com/vandal-ns/soundamp/tree/main/downloads/windows-x64), возьмите оба файла оттуда. Откройте в папке PowerShell. Чтобы сверить общую сборку, выполните команды ниже. Для отдельной версии замените имя файла в первой строке.
 
 ```powershell
 $name = 'SoundAmp.exe'

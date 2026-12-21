@@ -1,35 +1,53 @@
-name: Publish SoundAmp v0.1.0-beta.1 for Windows x64
+name: Publish SoundAmp v0.2.0-alpha.1 for Windows x64
 on:
   push:
-    branches: ['release/windows-v0.1.0-beta.1']
+    branches: [main]
+    paths: ['.github/workflows/publish-windows.yml']
 permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'vandal-ns/soundamp' && github.event.created
+    # Only the release commit directly following the verified builds can publish.
+    if: github.repository == 'vandal-ns/soundamp' && github.event.before == '7105b2ab4f00990f8d8952a87b3cdd2457452d0242745085199d320d713847fe'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify the tested EXE and publish it on the source commit
+      - name: Verify the three Windows builds and publish the alpha
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: vandal-ns/soundamp
         run: |
           set -euo pipefail
-          gh api -H 'Accept: application/vnd.github.raw+json' 'repos/vandal-ns/soundamp/git/blobs/407ea583c79a38384dcd3201beaa5736a51eee7d7f4864b825ac52dc05cd4b98' > SoundAmp.API.exe
-          echo 'fb6dcb544d44c8cfbf52eb9963f9de3a6a4e917c4668648385e6cf37caa7bec5  SoundAmp.API.exe' | sha256sum --check
+          files=(SoundAmp.exe SoundAmp.Zvuk.exe SoundAmp.Yandex.exe SHA256SUMS.txt)
+          for file in "${files[@]}"; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/downloads/windows-x64/$file?ref=$GITHUB_SHA" > "$file"
+          done
+          echo '90a3de4db7e17f81486d221f111650fa29336f874838c077c613aad70c610169  SHA256SUMS.txt' | sha256sum --check
+          sha256sum --check --strict SHA256SUMS.txt
           cat > notes.md <<'END'
-          Первая тестовая сборка SoundAmp для Windows x64.
+          **Альфа-версия для Windows x64.** Скачайте один EXE из раздела Assets. Для запуска нужны .NET Framework 4.8 и Microsoft Edge WebView2 Runtime.
 
-          Скачайте **SoundAmp.API.exe** из раздела Assets и запустите файл. Для входа в Звук нужны Microsoft Edge WebView2 Runtime и .NET Framework 4.8.
+          | Файл | Сервисы |
+          | --- | --- |
+          | **SoundAmp.exe** | Звук и Яндекс Музыка с переключением в левом верхнем углу |
+          | **SoundAmp.Zvuk.exe** | Только Звук |
+          | **SoundAmp.Yandex.exe** | Только Яндекс Музыка |
 
-          * Компактный плеер, плейлисты, «Мой поток» и эквалайзер.
-          * В окне «Слова» щёлкните по слову с временной меткой, чтобы перейти к этому моменту песни.
-          * В «Моём потоке» доступность эквалайзера зависит от настроек доступа к звуку в браузере.
+          ### Что нового
 
-          SHA-256 `fb6dcb544d44c8cfbf52eb9963f9de3a6a4e917c4668648385e6cf37caa7bec5`
+          * Кнопка **–** сворачивает плеер в трей. Щелчок по значку со спектроанализатором возвращает окна, правая кнопка открывает меню управления музыкой.
+          * Для Яндекс Музыки добавлены плейлисты, очередь, синхронный текст и локальный EQ. Нажмите на слово, чтобы перейти к метке слова или строки.
+          * Для каждого сервиса сохраняются отдельные настройки и профиль входа.
+
+          **Яндекс Музыка поддерживается экспериментально.** Автотесты используют локальную страницу. Подсветка зависит от временных меток, а эквалайзер от доступа браузера к звуку.
+
+          Для обновления завершите работу плеера через **Выход** в трее и замените EXE. Контрольные суммы трёх сборок находятся в файле `SHA256SUMS.txt`.
+
+          [Проверка сборок](https://github.com/vandal-ns/soundamp/blob/v0.2.0-alpha.1/docs/TESTING.md) · [Известные ограничения](https://github.com/vandal-ns/soundamp/blob/v0.2.0-alpha.1/docs/KNOWN_ISSUES.md) · [Дорожная карта](https://github.com/vandal-ns/soundamp/blob/main/ROADMAP.md)
           END
-          gh release create 'v0.1.0-beta.1' SoundAmp.API.exe --target 'ca0209a069ae3d2ba927dcbe4b0046ff928bcc38f4f32de0380eb5d95b3a5283' --title 'SoundAmp v0.1.0-beta.1 · Windows x64' --prerelease --notes-file notes.md
-          gh release download 'v0.1.0-beta.1' --pattern 'SoundAmp.API.exe' --dir check
-          cmp SoundAmp.API.exe check/SoundAmp.API.exe
+          gh release create 'v0.2.0-alpha.1' "${files[@]}" --target "$GITHUB_SHA" --title 'SoundAmp v0.2.0-alpha.1 · Windows x64' --prerelease --notes-file notes.md
+          gh release download 'v0.2.0-alpha.1' --dir check
+          for file in "${files[@]}"; do
+            cmp "$file" "check/$file"
+          done

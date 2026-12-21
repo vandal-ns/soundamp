@@ -1,4 +1,6 @@
-# Скачать SoundAmp для Windows x64
+# Сборки SoundAmp из main для Windows x64
+
+Для [альфа-версии v0.2.0-alpha.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.2.0-alpha.1) скачайте [общий плеер](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SoundAmp.exe), [Звук](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SoundAmp.Zvuk.exe) или [Яндекс Музыку](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SoundAmp.Yandex.exe). Для них используйте [контрольные суммы релиза](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt). Таблица ниже ведёт на текущие файлы ветки main.
 
 Выберите один EXE. Для запуска нужны .NET Framework 4.8 и Microsoft Edge WebView2 Runtime. Распаковывать архив и устанавливать плеер не требуется.
 

@@ -1,20 +1,20 @@
 # SoundAmp
 
-SoundAmp — лёгкий настольный плеер с компактной панелью в стиле классического Winamp. Очередь, плейлисты, текст песни и эквалайзер открываются в отдельных окнах. Сейчас доступна бета для **Windows x64** на C# и Windows Forms. Версии для **Linux** и **macOS** в планах.
+SoundAmp — лёгкий настольный плеер с компактной панелью в стиле классического Winamp. Очередь, плейлисты, текст песни и эквалайзер открываются в отдельных окнах. Сейчас доступна **альфа-версия для Windows x64** на C# и Windows Forms. Версии для Linux и macOS в планах.
 
-## Скачать для Windows x64
+## Скачать [SoundAmp v0.2.0-alpha.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.2.0-alpha.1) для Windows x64
 
 Если хотите переключаться между Звуком и Яндекс Музыкой, скачайте **SoundAmp.exe**. Для одного сервиса выберите отдельную сборку. В каждом случае достаточно одного файла.
 
-| Текущие сборки из main | Что внутри |
+| Скачать EXE из релиза | Что внутри |
 | --- | --- |
-| **[SoundAmp.exe](https://github.com/vandal-ns/soundamp/raw/refs/heads/main/downloads/windows-x64/SoundAmp.exe)** | Звук и Яндекс Музыка. Выбор сервиса в левом верхнем углу |
-| [SoundAmp.Zvuk.exe](https://github.com/vandal-ns/soundamp/raw/refs/heads/main/downloads/windows-x64/SoundAmp.Zvuk.exe) | Только Звук |
-| [SoundAmp.Yandex.exe](https://github.com/vandal-ns/soundamp/raw/refs/heads/main/downloads/windows-x64/SoundAmp.Yandex.exe) | Только Яндекс Музыка, экспериментальная версия |
+| **[SoundAmp.exe](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SoundAmp.exe)** | Звук и Яндекс Музыка. Выбор сервиса в левом верхнем углу |
+| [SoundAmp.Zvuk.exe](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SoundAmp.Zvuk.exe) | Только Звук |
+| [SoundAmp.Yandex.exe](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SoundAmp.Yandex.exe) | Только Яндекс Музыка, экспериментальная версия |
 
 **Яндекс Музыка в обеих сборках экспериментальная.** Плейлисты, синхронный текст и EQ проверены на локальной странице. Их работа на сайте зависит от записи и доступных функций аккаунта.
 
-[Все файлы и контрольные суммы](https://github.com/vandal-ns/soundamp/tree/main/downloads/windows-x64) · [Предыдущий релиз v0.1.0-beta.1 со Звуком](https://github.com/vandal-ns/soundamp/releases/tag/v0.1.0-beta.1)
+[Контрольные суммы SHA-256](https://github.com/vandal-ns/soundamp/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt) · [Все выпуски](https://github.com/vandal-ns/soundamp/releases) · [Сборки из main](https://github.com/vandal-ns/soundamp/tree/main/downloads/windows-x64)
 
 **[Дорожная карта](ROADMAP.md)** · [Что изменилось](CHANGELOG.md) · [Архитектура плеера](docs/ARCHITECTURE.md) · [Известные ограничения](docs/KNOWN_ISSUES.md) · [Предложить идею](https://github.com/vandal-ns/soundamp/issues/new)
 
@@ -31,7 +31,7 @@ SoundAmp — лёгкий настольный плеер с компактно�
 3. Войдите в аккаунт в полном окне, выберите песню и нажмите **МИНИ**. Кнопка **ЗВУК ↗** или **Я.МУЗЫКА ↗** вернёт полный интерфейс.
 4. Нажмите **–** в главном окне, чтобы оставить музыку в фоне. Щелчок по значку со спектроанализатором в трее вернёт окна, а правая кнопка мыши откроет меню воспроизведения.
 
-Чтобы обновить плеер, завершите его через **×** или **Выход** в трее и замените EXE. Профиль входа и раскладка окон хранятся отдельно. Для проверки файла используйте [контрольные суммы SHA-256](https://github.com/vandal-ns/soundamp/blob/main/downloads/windows-x64/SHA256SUMS.txt).
+Чтобы обновить плеер, завершите его через **×** или **Выход** в трее и замените EXE. Профиль входа и раскладка окон хранятся отдельно. Для [проверки файла](docs/TESTING.md) скачайте `SHA256SUMS.txt` из того же выпуска.
 
 ## Яндекс Музыка
 
