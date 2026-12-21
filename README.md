@@ -1,6 +1,21 @@
 # SoundAmp
 
-SoundAmp — лёгкий настольный плеер с компактной панелью в стиле классического Winamp. Очередь, плейлисты, текст песни и эквалайзер открываются в отдельных окнах. Сейчас доступна **альфа-версия для Windows x64** на C# и Windows Forms. Версии для Linux и macOS в планах.
+SoundAmp — лёгкий настольный плеер с компактной панелью в стиле классического Winamp. Выберите альфа-сборку для своей системы.
+
+## [Скачать для macOS и Linux · v0.3.0-alpha.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.3.0-alpha.1)
+
+| Готовая сборка | Что внутри |
+| --- | --- |
+| **[macOS · Apple Silicon · ZIP](https://github.com/vandal-ns/soundamp/releases/download/v0.3.0-alpha.1/SoundAmp-osx-arm64.zip)** | **Звук** через системный WebKit и локальные файлы |
+| **[Linux · x64 · tar.gz](https://github.com/vandal-ns/soundamp/releases/download/v0.3.0-alpha.1/SoundAmp-Local-linux-x64.tar.gz)** | Локальные файлы |
+
+**На Mac** распакуйте архив, перетащите **SoundAmp.app** в «Программы» и откройте его. Если сохранилась прежняя версия **SoundAmp Local.app**, закройте её. Нажмите **ЗВУК ↗**, войдите и выберите трек. Крестик скрывает окно Звука, а кнопка **ФАЙЛЫ** останавливает веб-плеер и возвращает локальную очередь. У приложения локальная подпись без нотарификации Apple.
+
+**На Linux** распакуйте архив и запустите `./SoundAmp/SoundAmp`. Для обеих готовых сборок .NET уже включён в пакет.
+
+В обеих версиях доступны MP3, FLAC, WAV, очередь, эквалайзер и тексты LRC с переходом по слову. Интеграция Звука на Mac экспериментальная. Плейлисты и «Мой поток» открываются на сайте. PL, EQ и «Слова» пока относятся к локальным файлам.
+
+[Контрольные суммы SHA-256](https://github.com/vandal-ns/soundamp/releases/download/v0.3.0-alpha.1/SHA256SUMS.txt) · [Сборка из исходников и проверка](https://github.com/vandal-ns/soundamp/blob/main/portable/README.md)
 
 ## Скачать [SoundAmp v0.2.0-alpha.1](https://github.com/vandal-ns/soundamp/releases/tag/v0.2.0-alpha.1) для Windows x64
 
