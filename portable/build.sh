@@ -39,8 +39,13 @@ fi
 if [[ "$rid" == osx-* ]]; then
   # Keep managed DLLs out of Contents/MacOS. Only the apphost and native
   # dependencies belong here. Do not trim reflection-based UI or tag readers.
-  dotnet publish SoundAmp.Desktop -r "$rid" --self-contained true -c Release -o "$target" \
-    -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=false
+  publish="$stage/publish"
+  dotnet publish SoundAmp.Desktop -r "$rid" --self-contained true -c Release -o "$publish" \
+    -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=false \
+    -p:DebugType=None -p:DebugSymbols=false
+  # Stage an explicit allowlist, including when a project reference emits its own symbols.
+  cp "$publish/SoundAmp" "$publish"/*.dylib "$target/"
+  chmod 755 "$target/SoundAmp"
 else
   dotnet publish SoundAmp.Desktop -r "$rid" --self-contained true -c Release -o "$target"
 fi
@@ -50,6 +55,9 @@ if [[ -f ../LICENSE ]]; then cp ../LICENSE "$resources/SoundAmp-LICENSE.txt"; fi
 cp NOTICE.md "$resources/"
 if [[ "$rid" == osx-* ]]; then
   plutil -lint "$app/Contents/Info.plist"
+  for binary in "$target"/*; do
+    file "$binary" | grep -q 'Mach-O' || { echo "Unexpected non-native file: $binary"; exit 1; }
+  done
   # Keep valid vendor signatures. Only local or altered binaries need ad-hoc signing.
   for binary in "$target"/*.dylib; do
     if ! codesign --verify --strict "$binary" 2>/dev/null; then
