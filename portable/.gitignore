@@ -1,0 +1,5 @@
+**/bin/
+**/obj/
+.cache/
+out/
+.DS_Store
