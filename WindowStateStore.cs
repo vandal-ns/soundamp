@@ -87,7 +87,7 @@ partial class Player {
             if(!Visible)Show(player);
         }
     }
-    static string LayoutFile {get{return Path.Combine(folder,"windows-v1.json");}}
+    string LayoutFile {get{return Path.Combine(folder,"windows-v1.json");}}
     WindowLayout restored;
     bool awaitingContent;
     void SaveLayout(){
@@ -124,7 +124,7 @@ partial class Player {
             listsPane.RestorePane(p.library,k);
             lyricsPane.RestorePane(p.lyrics,k);
             eqPane.RestorePane(p.equalizer,k);
-            showEq=p.equalizer!=null && p.equalizer.open;
+            showEq=transport!=null && p.equalizer!=null && p.equalizer.open;
             if(p.sound!=null){
                 audio.hifi=p.sound.hifi;
                 PaintQuality();
@@ -138,7 +138,7 @@ partial class Player {
                 }
             }
             ShowEqStatus();
-            listing=p.queue!=null && p.queue.open;
+            listing=queueProvider!=null && p.queue!=null && p.queue.open;
             catalogMode=playlists!=null && p.library!=null && p.library.open;
             showWords=lyrics!=null && p.lyrics!=null && p.lyrics.open;
             if(p.providerId==provider.Id){

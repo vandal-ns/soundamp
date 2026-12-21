@@ -11,12 +11,19 @@ partial class Player {
     string lyricId,listId="",listTitle="";
     int lyricVersion,nextPage=-1;
     void SetupExtras(){
-        listsButton=Btn(134,4,92,20,"ПЛЕЙЛИСТЫ",ToggleCatalog);
-        lyricsButton=Btn(230,4,74,20,"СЛОВА",ToggleWords);
-        listsButton.Enabled=playlists!=null;
-        lyricsButton.Enabled=lyrics!=null;
-        tips.SetToolTip(listsButton,"Мои плейлисты • "+provider.Name);
-        tips.SetToolTip(lyricsButton,"Щёлкните по слову в синхронном тексте, чтобы перемотать песню");
+        if(pages!=null){
+            listsButton=Btn(134,4,92,20,"КОЛЛЕКЦИЯ",()=>OpenPage(PlayerPage.Collection));
+            lyricsButton=Btn(230,4,74,20,"ВОЛНА",()=>OpenPage(PlayerPage.Wave));
+            tips.SetToolTip(listsButton,"Открыть коллекцию на сайте");
+            tips.SetToolTip(lyricsButton,"Моя волна в полном окне");
+        }else{
+            listsButton=Btn(134,4,92,20,"ПЛЕЙЛИСТЫ",ToggleCatalog);
+            lyricsButton=Btn(230,4,74,20,"СЛОВА",ToggleWords);
+            listsButton.Enabled=playlists!=null;
+            lyricsButton.Enabled=lyrics!=null;
+            tips.SetToolTip(listsButton,"Мои плейлисты • "+provider.Name);
+            tips.SetToolTip(lyricsButton,"Щёлкните по слову в синхронном тексте, чтобы перемотать песню");
+        }
         words.Seek+=seconds=>{
             if(s.duration>0 && s.trackId==lyricId)Command(PlayerCommand.Seek,Math.Max(0,Math.Min(1,seconds/s.duration)));
         };
@@ -146,7 +153,7 @@ partial class Player {
         var ids=rows.Where(t=>t.time=="" && !String.IsNullOrEmpty(t.id)).Select(t=>t.id).Distinct().Take(100).ToArray();
         if(ids.Length==0)return;
         int version=queueVersion;
-        var details=await provider.Details(ids);
+        var details=await queueProvider.Details(ids);
         if(IsDisposed || version!=queueVersion || tracks!=rows || details==null)return;
         var info=details.ToLookup(t=>t.id);
         for(int i=0;i<rows.Length;i++){

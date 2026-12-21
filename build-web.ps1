@@ -1,4 +1,4 @@
-param([switch]$TestBuild,[switch]$ApiBuild,[ValidateSet('All','Zvuk')][string]$Provider='All')
+param([switch]$TestBuild,[switch]$ApiBuild,[ValidateSet('All','Zvuk','Yandex')][string]$Provider='All')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force bin | Out-Null
@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Force dist | Out-Null
 $resources=foreach($name in $libs){
     "/resource:bin\$name,$name"
 }
-$app=if($Provider -eq 'Zvuk'){'SoundAmp.Zvuk'}elseif($ApiBuild){'SoundAmp.API'}else{'SoundAmp'}
+$app=if($Provider -eq 'Zvuk'){'SoundAmp.Zvuk'}elseif($Provider -eq 'Yandex'){'SoundAmp.Yandex'}elseif($ApiBuild){'SoundAmp.API'}else{'SoundAmp'}
 $output="dist\$app.test.exe"
 $defines=if($ApiBuild){'/define:WEB,API_BUILD'}else{'/define:WEB'}
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
@@ -25,7 +25,11 @@ foreach($lib in 'System.Runtime.InteropServices.WindowsRuntime','System.Threadin
  $refs+="/r:$dll"
 }
 $features=@('LocalAudio.cs','AudioPlayback.cs','WindowStateStore.cs','PlaybackQueue.cs','Equalizer.cs',
-            'Providers\MusicProvider.cs','Providers\ProviderBuild.cs')
+            'Providers\MusicProvider.cs','Providers\ProviderBuild.cs','ProviderSelection.cs')
+if($Provider -in 'All','Yandex'){
+    $defines+=',PROVIDER_YANDEX'
+    $features+='Providers\Yandex\YandexAdapter.cs','Providers\Yandex\YandexTest.cs','/resource:Providers\Yandex\player.js,yandex.js'
+}
 if($Provider -in 'All','Zvuk'){
     $defines+=',PROVIDER_ZVUK'
     $features+='Providers\Zvuk\ZvukAdapter.cs','Providers\Zvuk\ZvukPlayback.cs'

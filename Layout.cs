@@ -91,7 +91,7 @@ partial class Player {
             if(Math.Abs(web.ZoomFactor-zoom)>.005)web.ZoomFactor=zoom;
         }
         browser.Visible=!compact || listing || startingWave || awaitingContent || pagePlayPending;
-        library.Text=compact?provider.Name.ToUpperInvariant()+" ↗":"МИНИ";
+        library.Text=compact?(provider.Id=="yandex"?"Я.МУЗЫКА":provider.Name.ToUpperInvariant())+" ↗":"МИНИ";
         pl.ForeColor=listing?lime:Color.White;
         listsButton.ForeColor=catalogMode?lime:Color.White;
         lyricsButton.ForeColor=showWords?lime:Color.White;

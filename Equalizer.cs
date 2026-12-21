@@ -43,6 +43,7 @@ partial class Player {
         }catch(InvalidOperationException){browserEqStatus="bypass";}
     }
     void ShowEqStatus(){
+        if(transport==null)return;
         bool bypass=browserFlow && audio.enabled && browserEqStatus=="bypass";
         bool applied=audio.enabled && (!browserFlow || browserEqStatus=="on");
         eqButton.ForeColor=showEq || applied?lime:Color.White;

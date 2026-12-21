@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-sealed partial class ZvukAdapter : IMusicProvider, ILyricsProvider, IPlaylistProvider,
+sealed partial class ZvukAdapter : IMusicProvider, IQueueProvider, ILyricsProvider, IPlaylistProvider,
     IRecommendationProvider, IRatingsProvider, ILocalPlaybackBridge {
     const string home="https://zvuk.com/";
     const int pageSize=50;

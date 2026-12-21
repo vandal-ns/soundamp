@@ -6,8 +6,18 @@ using System.Linq;
 using Microsoft.Web.WebView2.Core;
 
 partial class Player {
+    static int switchStep;
+    void TestProviderSwitch(){
+        var ids=ProviderBuild.Ids;
+        if(ids.Length!=2 || provider.Id!=ids[switchStep%2] || sourceButton==null ||
+           ProfileFolder(ids[0])==ProfileFolder(ids[1]) || localAudio!=null)
+            throw new Exception("Service selection or profile isolation");
+        if(++switchStep<3){ChangeProvider(ids[switchStep%2]);return;}
+        File.WriteAllText("switch-test.log","OK switch / "+ids[0]+" -> "+ids[1]+" -> "+ids[0]);
+        Close();
+    }
     async System.Threading.Tasks.Task CheckSite(){
-        var result=await web.ExecuteScriptAsync("({host:location.hostname,state:document.readyState,bridge:typeof window.soundAmp,buttons:document.querySelectorAll('button').length})");
+        var result=await web.ExecuteScriptAsync("({host:location.hostname,state:document.readyState,bridge:typeof (window.soundAmpYandex||window.soundAmp),buttons:document.querySelectorAll('button').length})");
         File.WriteAllText("site.log",note+" "+result);
     }
 #if API_BUILD
@@ -285,7 +295,7 @@ partial class Player {
         if(await playlists.Songs("12",stale)!=null ||
            await playlists.PlaySong("1","12",0,false,1,stale)!=StartResult.Cancelled ||
            await recommendations.StartFlow(1,stale,()=>{throw new Exception("Cancelled flow started");})!=StartResult.Cancelled ||
-           await provider.PlayRow(new Track{id="1"},false,1,stale)!=StartResult.Cancelled)
+           await queueProvider.PlayRow(new Track{id="1"},false,1,stale)!=StartResult.Cancelled)
             throw new Exception("Cancelled adapter request");
     }
     async System.Threading.Tasks.Task Test(CoreWebView2Environment env){

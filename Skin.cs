@@ -40,7 +40,7 @@ partial class Player {
     Button shuffle,repeat,quality,like,dislike,pl;
     bool listing;
     int queueVersion,playRequest;
-    string pinFile=Path.Combine(folder,"always-on-top");
+    string pinFile {get{return Path.Combine(folder,"always-on-top");}}
     class Surface:Panel { public Surface(){DoubleBuffered=true;} }
     class Key:Button {
         Bitmap icon;
@@ -117,6 +117,7 @@ partial class Player {
         Controls.Add(browser);
         Controls.Add(bar);
         bar.Location=Point.Empty;bar.BringToFront();
+        SetupSourceMenu();
         pin=Btn(310,4,48,20,"PIN",Pin);
         tips.SetToolTip(pin,"Поверх всех окон");
         TopMost=!test && File.Exists(pinFile);PaintPin();
@@ -128,13 +129,20 @@ partial class Player {
         like=Add(140,106,36,"♡","Нравится",()=>Command(PlayerCommand.Like,0));
         like.Font=new Font("Segoe UI Symbol",12);
         dislike=Add(178,106,36,"−","Не нравится",()=>Command(PlayerCommand.Dislike,0));
-        like.Enabled=dislike.Enabled=ratings!=null;
+        like.Enabled=dislike.Enabled=ratings!=null || pages!=null;
         dislike.Text="👎︎";
         dislike.Font=new Font("Segoe UI Symbol",10);
         quality=Add(218,106,51,"Hi-Fi","Лучшее доступное качество",Quality);
         PaintQuality();
         eqButton=Add(273,106,35,"EQ","Локальный эквалайзер",ToggleEqualizer);
-        pl=Add(310,106,35,"PL","Очередь воспроизведения",Playlist);
+        pl=Add(310,106,35,"PL","Очередь воспроизведения",delegate{
+            if(pages!=null)OpenPage(PlayerPage.Queue);else Playlist();
+        });
+        if(transport==null){
+            eqButton.Enabled=quality.Enabled=false;
+            tips.SetToolTip(quality,"Качество выбирается в сервисе");
+            tips.SetToolTip(eqButton,"Локальный EQ недоступен");
+        }
         Add(349,106,62,"↻ HOME","Главная • "+provider.Name,delegate{if(ready)provider.Home();});
         shuffle=Add(9,135,91,"SHUFFLE","Перемешать",()=>Command(PlayerCommand.Shuffle,0));
         repeat=Add(103,135,93,"REPEAT","Повтор выключен / все / один",()=>Command(PlayerCommand.Repeat,0));
@@ -185,9 +193,10 @@ partial class Player {
         string likeLabel=s.like>0?"В коллекции • убрать лайк":s.like==0?"Поставить лайк":provider.Name+" не сообщил статус лайка";
         if(like.AccessibleName!=likeLabel){like.AccessibleName=likeLabel;tips.SetToolTip(like,likeLabel);}
         dislike.ForeColor=s.dislike>0?lime:Color.Silver;
-        if(s.open&&!listing)Playlist();
+        if(s.open&&!listing && queueProvider!=null)Playlist();
     }
     void PaintQuality(){
+        if(transport==null){quality.ForeColor=Color.Gray;return;}
         quality.ForeColor=browserFlow?Color.Silver:audio.hifi?lime:Color.White;
         if(browserFlow){
             quality.AccessibleName=FlowName+" • качество выбирает "+provider.Name;
@@ -218,7 +227,7 @@ partial class Player {
         try{
             await Task.Delay(350);
             if(!listing || IsDisposed || version!=queueVersion)return;
-            var updated=(await provider.ReadQueue()).rows;
+            var updated=(await queueProvider.ReadQueue()).rows;
             if(!listing || IsDisposed || version!=queueVersion)return;
             if(await LoadActiveQueue(version,updated,false))return;
             if(updated==null || updated.Length==0){ReloadQueue();return;}
@@ -246,6 +255,7 @@ partial class Player {
         RefreshCaptions();
     }
     void Playlist(){
+        if(queueProvider==null)return;
         if(listing){ClosePlaylist();return;}
         if(!ready)return;
         listing=true;
@@ -269,13 +279,13 @@ partial class Player {
                 if(i%4==0)await provider.Send(PlayerCommand.ShowQueue,0);
                 await Task.Delay(180);
                 if(version!=queueVersion || IsDisposed)return;
-                var result=(await provider.ReadQueue()).rows;
+                var result=(await queueProvider.ReadQueue()).rows;
                 if(version!=queueVersion || IsDisposed)return;
                 if(result!=null && result.Length>0){
-                    string source=flowMode?"":await provider.QueueSource();
+                    string source=flowMode?"":await queueProvider.QueueSource();
                     if(version!=queueVersion || IsDisposed)return;
                     if(flowMode){
-                        string current=await provider.CurrentId();
+                        string current=await queueProvider.CurrentId();
                         if(version!=queueVersion || IsDisposed)return;
                         if(provider.IsValidId(current) && !result.Any(t=>t.id==current))continue;
                     }
@@ -310,7 +320,7 @@ partial class Player {
         int request=++playRequest;
         Func<bool> current=()=>request==playRequest && !IsDisposed;
         try{
-            var result=await provider.PlayRow(target,flowMode,request,current);
+            var result=await queueProvider.PlayRow(target,flowMode,request,current);
             if(!current())return;
             if(result==StartResult.Started){until=DateTime.MinValue;Poll(this,EventArgs.Empty);return;}
             if(result==StartResult.Failed){Hint("Не удалось воспроизвести трек");return;}

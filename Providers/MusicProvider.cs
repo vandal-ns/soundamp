@@ -15,6 +15,8 @@ interface IMusicProvider : IDisposable {
     bool CanRestore {get;}
     Task<PlaybackState> ReadState();
     Task<bool> Send(PlayerCommand command,double value);
+}
+interface IQueueProvider {
     Task<QueueSnapshot> ReadQueue();
     Task<string> QueueSource();
     Task<string> CurrentId();
@@ -26,6 +28,11 @@ interface ILyricsProvider {
     // null = request failed, empty = no lyrics. Timing stays in the document.
     Task<string> Lyrics(string trackId);
 }
+// Services whose collection and queue are managed in their full player.
+interface IWebPlayerPages {
+    Task<bool> OpenPage(PlayerPage page);
+}
+enum PlayerPage { Collection, Queue, Wave }
 interface IPlaylistProvider {
     Task<PlaylistPage> Playlists(int offset);
     Task<Track[]> Songs(string id,Func<bool> current);
@@ -62,8 +69,8 @@ sealed class PlaylistPage {
     public int next=-1;
 }
 sealed class QueueSnapshot {
-    public string revision;
-    public Track[] rows;
+    public string revision="";
+    public Track[] rows=null;
 }
 
 // Optional transport for a provider delegating decoding to the local player.

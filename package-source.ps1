@@ -4,10 +4,11 @@ Add-Type -AssemblyName System.IO.Compression
 $files=@(
     '.gitignore','LICENSE','README.md','CHANGELOG.md','ROADMAP.md',
     'docs/ARCHITECTURE.md','docs/architecture.html','docs/TESTING.md','docs/KNOWN_ISSUES.md','docs/windows.png',
-    'build.ps1','build-web.ps1','test.ps1','package-source.ps1',
+    'build.ps1','build-web.ps1','test.ps1','prepare-downloads.ps1','package-source.ps1',
     'native/Program.cs','Player.cs','Skin.cs','Extras.cs','Layout.cs','DockWindow.cs',
     'ToolPane.cs','ListSurface.cs','Karaoke.cs','WindowStateStore.cs','PlaybackQueue.cs','WebTest.cs',
-    'Equalizer.cs','Providers/MusicProvider.cs','Providers/ProviderBuild.cs',
+    'Equalizer.cs','ProviderSelection.cs','Providers/MusicProvider.cs','Providers/ProviderBuild.cs',
+    'Providers/Yandex/YandexAdapter.cs','Providers/Yandex/YandexTest.cs','Providers/Yandex/player.js',
     'Providers/Zvuk/ZvukAdapter.cs','Providers/Zvuk/ZvukPlayback.cs',
     'Providers/Zvuk/bridge.js','Providers/Zvuk/catalog.js','Providers/Zvuk/consent.js',
     'Providers/Zvuk/controls.js','Providers/Zvuk/queue.js','Providers/Zvuk/wave.js',

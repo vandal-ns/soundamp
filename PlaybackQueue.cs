@@ -173,7 +173,7 @@ partial class Player {
         nextLiveRead=DateTime.UtcNow.AddSeconds(2);
         try{
             // Read only. Never toggle the visible site's queue to refresh PL.
-            var snapshot=await provider.ReadQueue();
+            var snapshot=await queueProvider.ReadQueue();
             if(!listing || version!=queueVersion || IsDisposed || fromPlaylist || pagePlayPending || startingWave)return;
             if(snapshot.revision==liveSnapshot)return;
             var visible=snapshot.rows;
@@ -235,7 +235,7 @@ partial class Player {
             for(int i=0;i<8 && current();i++){
                 await Task.Delay(150);
                 if(!current())return true;
-                visible=(await provider.ReadQueue()).rows;
+                visible=(await queueProvider.ReadQueue()).rows;
                 if(visible!=null && visible.Length>0)break;
             }
             if(!compact && current())Command(PlayerCommand.HideQueue,0);

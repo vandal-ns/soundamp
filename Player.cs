@@ -11,21 +11,23 @@ using Microsoft.Web.WebView2.WinForms;
 partial class Player : DockWindow {
     static bool test {get{return Program.Test;}}
     static bool check;
-    static string folder {get{return Program.Folder;}}
+    readonly string folder;
     internal static void Run(string[] args) {
         check = Array.IndexOf(args,"--check")>=0;
         if(check && !test)Program.Folder=Path.GetFullPath("test-profile/guest");
         CoreWebView2Environment.SetLoaderDllFolderPath(Program.LoaderPath());
-        Application.Run(new Player());
+        Application.Run(new PlayerContext(args));
     }
     PlaybackState s=new PlaybackState();
     readonly WebView2 web;
     readonly IMusicProvider provider;
+    readonly IQueueProvider queueProvider;
     readonly ILocalPlaybackBridge transport;
     readonly IPlaylistProvider playlists;
     readonly ILyricsProvider lyrics;
     readonly IRecommendationProvider recommendations;
     readonly IRatingsProvider ratings;
+    readonly IWebPlayerPages pages;
     string FlowName {get{return recommendations==null?"Поток":recommendations.FlowName;}}
     Panel bar=new Surface();
     Timer timer=new Timer { Interval=500 };
@@ -41,16 +43,20 @@ partial class Player : DockWindow {
     float BarX {get{return Math.Min(scale,bar.Width/420f);}}
     float BarY {get{return bar.Height/166f;}}
     float Span {get{return bar.Width/BarX-420;}}
-    Player(){
+    Player(string id){
+        folder=ProfileFolder(id);
+        Directory.CreateDirectory(folder);
         web=new WebView2();
-        provider=ProviderBuild.Create(web,x=>D(x),test,check);
+        provider=ProviderBuild.Create(id,web,x=>D(x),test,check);
+        pages=provider as IWebPlayerPages;
+        queueProvider=provider as IQueueProvider;
         transport=provider as ILocalPlaybackBridge;
         playlists=provider as IPlaylistProvider;
         lyrics=provider as ILyricsProvider;
         recommendations=provider as IRecommendationProvider;
         ratings=provider as IRatingsProvider;
         note="Загрузка • "+provider.Name+"…";
-        Text="SoundAmp";
+        Text="SoundAmp • "+provider.Name;
         StartPosition=FormStartPosition.CenterScreen;
         BackColor=Color.FromArgb(35,38,47);
         var area=Screen.PrimaryScreen.WorkingArea;
@@ -70,6 +76,8 @@ partial class Player : DockWindow {
         if((!test && !check) || ReadLayoutTest)ReadLayout();
         Resize+=delegate{if(WindowState==FormWindowState.Normal)LayoutPlayer();};
         FormClosed+=delegate{
+            ready=false;
+            ++playRequest;++catalogVersion;++queueVersion;++lyricVersion;++markRequest;
             ReleaseLocalAudio();
             audioClock.Dispose();
             provider.Dispose();
@@ -117,7 +125,8 @@ partial class Player : DockWindow {
         using(var small=new Font("Segoe UI",8,FontStyle.Bold))
         using(var green=new SolidBrush(lime))
         using(var fmt=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap}){
-            g.DrawString("S O U N D A M P",f,Brushes.White,9,6);
+            if(sourceButton==null)g.DrawString("S O U N D A M P",f,Brushes.White,9,6);
+            else g.DrawString("SoundAmp",f,Brushes.White,62,6);
             for(int y=9;y<=18;y+=3)g.DrawLine(Pens.SlateGray,135,y,308+extra,y);
             Digits(g,green);
             g.DrawString(s.playing?"PLAY":"IDLE",small,green,19,66);
@@ -147,14 +156,18 @@ partial class Player : DockWindow {
                 return;
             }
             var env=await CoreWebView2Environment.CreateAsync(null,folder);
+            if(IsDisposed)return;
             await web.EnsureCoreWebView2Async(env);
+            if(IsDisposed)return;
             var core=web.CoreWebView2;
             web.ZoomFactor=Math.Min(1.0,large.Width/(1100.0*scale));
             core.Settings.IsStatusBarEnabled=false;
             core.Settings.AreHostObjectsAllowed=false;
             SetupPlayback();
             await provider.InitializeAsync(audio.volume);
+            if(IsDisposed)return;
             ready=true;
+            if(sourceButton!=null)sourceButton.Enabled=true;
             core.NavigationCompleted+=delegate(object o,CoreWebView2NavigationCompletedEventArgs a){
                 if(a.IsSuccess && audio.volume.HasValue)Command(PlayerCommand.RestoreVolume,audio.volume.Value);
                 if(a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)
@@ -165,6 +178,13 @@ partial class Player : DockWindow {
             };
             if(test){
                 core.IsMuted=true;
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"--switch-test")>=0){
+                    TestProviderSwitch();
+                    return;
+                }
+#if PROVIDER_YANDEX
+                if(provider.Id=="yandex"){await TestYandex();Close();return;}
+#endif
                 await Test(env);
 
                 Close();return;
@@ -178,6 +198,7 @@ partial class Player : DockWindow {
                 Close();
             }
         } catch(Exception ex){
+            if(IsDisposed)return;
             if(test||check){File.WriteAllText(testLog,ex.ToString());Environment.ExitCode=1;}
             else MessageBox.Show(ex.Message,"SoundAmp");
             Close();
