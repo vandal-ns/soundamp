@@ -120,6 +120,9 @@ internal sealed partial class PlayerWindow : Deck
                         throw new Exception("Panels or queue unavailable");
                     Console.WriteLine("OK Avalonia main, PL, EQ, lyrics");
                     if (OperatingSystem.IsMacOS()) await TestWeb();
+                    player.Clear();
+                    if (list.ItemCount != 0) throw new Exception("Stale queue after clear");
+                    player.Add(new[] { new Track("Restore.wav") }, false, false);
                     Close();
                 },TimeSpan.FromMilliseconds(750));
                 return;
@@ -282,6 +285,8 @@ internal sealed partial class PlayerWindow : Deck
     {
         list.ItemTemplate = new FuncDataTemplate<Track>((t,_) =>
         {
+            // Avalonia can clear a recycled row's data before detaching its presenter.
+            if (t is null) return new Border();
             var active = t == player.Current;
             var label = Text((active ? "▶  " : "") + t.Name, 13, active ? Brushes.White : Green);
             var length = Text(t.Duration > 0 ? Time(t.Duration) : "", 11, Dim);
