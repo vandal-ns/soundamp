@@ -36,7 +36,14 @@ else
   lib=libsoundamp_audio.so
   cc -std=gnu11 -O2 -fvisibility=hidden -I"$cache" -fPIC -shared native/audio.c -o "$stage/$lib" -ldl -lpthread -lm
 fi
-dotnet publish SoundAmp.Desktop -r "$rid" --self-contained true -c Release -o "$target"
+if [[ "$rid" == osx-* ]]; then
+  # Keep managed DLLs out of Contents/MacOS. Only the apphost and native
+  # dependencies belong here. Do not trim reflection-based UI or tag readers.
+  dotnet publish SoundAmp.Desktop -r "$rid" --self-contained true -c Release -o "$target" \
+    -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=false
+else
+  dotnet publish SoundAmp.Desktop -r "$rid" --self-contained true -c Release -o "$target"
+fi
 cp "$stage/$lib" "$target/"
 cp "$cache/LICENSE" "$resources/miniaudio-LICENSE.txt"
 if [[ -f ../LICENSE ]]; then cp ../LICENSE "$resources/SoundAmp-LICENSE.txt"; fi
@@ -44,13 +51,13 @@ cp NOTICE.md "$resources/"
 if [[ "$rid" == osx-* ]]; then
   plutil -lint "$app/Contents/Info.plist"
   # Keep valid vendor signatures. Only local or altered binaries need ad-hoc signing.
-  for binary in "$target"/*.dylib "$target/SoundAmp"; do
+  for binary in "$target"/*.dylib; do
     if ! codesign --verify --strict "$binary" 2>/dev/null; then
       codesign --force --timestamp=none --sign - "$binary"
     fi
   done
   codesign --force --timestamp=none --sign - "$app"
-  codesign --verify --deep --strict "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
 fi
 "$target/SoundAmp" --audio-check
 if [[ "${1:-}" == --ui-check ]]; then
